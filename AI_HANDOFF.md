@@ -1,0 +1,149 @@
+# AI HANDOFF — HSO mod (KnightOnline v404)
+
+> File này ghi lại **toàn bộ quá trình** đã làm để AI/người khác đọc là tiếp tục được ngay.
+> Đọc kèm `NOTES.md` (kiến trúc + field mapping của game).
+
+## 0. Vị trí & môi trường
+
+- Thư mục dự án: `C:\Users\PC\Desktop\mod\New folder\hso`
+  (bản gốc trước đây từng nằm ở `E:\hso`; `build.ps1` giờ tự lấy thư mục chứa script nên chạy ở đâu cũng được).
+- JDK: `tools\jdk8\jdk8u514-b01\bin` (Java 8, compile `-source 1.4 -target 1.4`).
+- ASM: `tools\asm.jar`; injector: `tools\src\Inject.java`.
+- Game: `KnightOnline_v404.jar` (bị patch trực tiếp). Bản phát hành copy ở `dist\KnightOnline_mod.jar`.
+
+### Build
+```powershell
+powershell -ExecutionPolicy Bypass -File "C:\Users\PC\Desktop\mod\New folder\hso\build.ps1"
+```
+Build sẽ: compile stub → compile `src\mod\*.java` → compile injector → chạy `Inject`
+(patch `com/silverknight/a.class` + `cy.class`, replace các class mod) → ghi đè `KnightOnline_v404.jar` và copy ra `dist`.
+
+> Injector **idempotent**: chạy lại thì báo `tick hook da co` / `menu hook da co` và bỏ qua.
+> Vì vậy thêm/bớt item trong `HsoMenu.add` **không cần** re-inject — chỉ cần build lại (class mod được replace).
+
+## 1. Hook đang có trong game (quan trọng)
+
+- `com.silverknight.a.b()` → `HsoAutoFarm.tick()` mỗi frame.
+- `com.silverknight.a.paint(Graphics)` → cuối hàm gọi `HsoOverlay.paint(g)` (ESP).
+  Injector **xóa call cũ** rồi thêm lại → tránh chèn lặp.
+- Menu: injector chèn `HsoMenu.add(t2)` vào **2 chỗ** trong `cy.class`:
+  - `cy.i()` (menu "Chức năng", title `fr.dG`): item đầu là `this.I` có `f == 15`.
+  - `cy.q()` (menu "Tự động", title `fr.dq`): item đầu là `cy.b().J` (id 16).
+  - `HsoMenu.add` tự bỏ qua menu "Chức năng" bằng `isFunctionMenu()` (item đầu `f == 15`).
+    **⇒ Các item mod thực tế nằm ở menu `cy.q()` ("Tự động").**
+  - Muốn mở lại menu này từ code: `cy.b().q()`.
+
+## 2. Field mapping game đã xác nhận
+
+| Ý nghĩa | Truy cập |
+|---|---|
+| Map id / kích thước | `er.u.m`, `er.u.o`, `er.u.p` |
+| Tile size | `ge.C` (=24) |
+| Nhân vật mình / vị trí | `cy.g`, `cy.g.bg`, `cy.g.bh` |
+| HP / max | `cy.g.bD`, `cy.g.bE` |
+| Chết | `cy.g.db == 4` hoặc `bD <= 0` |
+| Mục tiêu đang chọn | `cy.i` (public static `bj`) |
+| Auto của game | `cm.p > -1` |
+| Danh sách object map | `cy.k` (vector `t`) |
+| Cửa map / tên map | `ge.j` (`fo.v` tên), `fr.hK[mapId]` |
+| Khu hiện tại (chỉ số) | `ge.L` |
+| Danh sách khu | `ge.M` (số khu), `ge.F[]` (id/icon), mở bằng packet `V` (cmd 54) |
+| Đổi khu | `gr.a().e((byte)index)` = cmd 51 (giống menu id 13) |
+| Xác nhận đổi khu | packet `U` set `ge.L`, teleport nhân vật |
+| NPC | `bj` với `cQ == 2`, tên ở `cX`; biển "khu" là NPC này |
+| Bảng khu (theo ảnh user) | biển gỗ ghi chữ **"khu"**; phải đứng gần mới bấm đổi được |
+| Skill bar | `cm.z[tab][slot]`, `tab` 0..2, `slot` 0..4 |
+| Slot loại | `fx.c`: `fx.f`(=0)=skill, `fx.g`(=1)=bình, `fx.e`(=-1)=trống |
+| Tab đang chọn | `cm.d` |
+| Dùng skill/đánh | `cy.g.a(slot, true)` (giống bấm phím nóng; tự kiểm CD/MP/tầm) |
+| Đánh thường (slot 2 mặc định) | skill id 0 |
+| Hồi sinh | `cy.g.a(3,0)` về làng, `cy.g.a(1,0)` tại chỗ |
+
+## 3. Lịch sử những gì đã làm (theo thứ tự)
+
+1. **Sửa bug "chưa bật Goback đã tự quay về điểm cũ"**
+   - Nguyên nhân: mod chạy ké theo Auto game (`manualOn || autoOn`), và `handleDeath` tự tạo
+     `spot` từ vị trí sống cuối nên hồi sinh + goback dù chưa bật Goback.
+   - Fix: chỉ chạy khi `manualOn` (Goback). `handleDeath` chỉ hồi sinh khi `manualOn`.
+   - `src\mod\HsoAutoFarm.java`.
+
+2. **Chuyển "Lưu điểm farm" → công tắc `Luu diem: Bat/Tat`**, lưu `map + x + y + khu`.
+   - `HsoAutoFarm.toggleSpot()`, `spotEnabled`.
+
+3. **Tự đổi lại khu khi về map**
+   - `ge.L` là chỉ số khu ⇒ dùng trực tiếp làm index, fallback tìm theo `zoneIds`.
+   - Tìm "bảng khu": NPC tên chứa `khu`/`vuc`/`zone`/`area`/`chuy` (từng bị hụt vì biển "khu"
+     và từ "chuyển" có dấu; đã thêm `chuy`).
+   - **Luôn ưu tiên đi tới bảng trước** rồi mới bấm đổi (trước đây nếu đã có danh sách khu thì
+     gửi lệnh luôn nên đứng ở đầu map).
+   - ESP cyan chỉ tới bảng (`HsoOverlay`).
+
+4. **Chống lặp/ kẹt ở bảng khu**
+   - Sau khi gửi đổi khu, chỉ cần `ge.L` **thực sự thay đổi** là chấp nhận (vì giá trị trả về có
+     thể không khớp `spot.channel`) ⇒ `zoneSwitching` trong `HsoAutoFarm`.
+   - Bấm bảng > 6 lần không ra danh sách → bỏ khu, đi farm.
+   - Không thấy bảng > 30s → bỏ khu, đi farm.
+
+5. **Sửa "đổi khu xong đứng ở bảng, không đi tới chỗ farm"**
+   - Bán kính farm 144px (6 ô) nên bảng khu nằm trong bán kính → mod tưởng đã tới.
+   - Thêm `HsoConfig.ARRIVE_RADIUS_PX = 40`; khi `gobackActive` thì phải về sát 40px mới nhả
+     quyền cho Auto. (`HsoBrain.decide` + check trong `tick`).
+
+6. **Qua map hiện bong bóng tin nhắn** thay vì hộp "Ok" (`ADAPTER.say`) — chỉ khi mod bật.
+
+7. **Thêm `HsoCombat` — tự đánh + dùng toàn bộ skill khi đứng yên** (mới nhất)
+   - Khi ở bãi farm, không di chuyển, có Goback bật: chọn quái gần nhất (≤280px), gán `cy.i`,
+     rồi lần lượt `cy.g.a(slot, true)` qua cả 3 tab × 5 slot (chỉ slot `fx.c == fx.f`),
+     giãn cách ~250ms. Toggle menu `Tu danh: Bat/Tat`
+     (`HsoAutoFarm.combatOn`, **mặc định TẮT** — bấm 1 lần để bật).
+   - Combat nằm trong nhánh FARM nên **chỉ chạy khi Goback bật và đã có điểm farm**.
+   - Có log `combat: dung skill tab=.. slot=.. target=..` và `combat: khong co quai trong tam`.
+
+8. **Sau khi bấm mục menu + Ok → tự mở lại menu Tự động**
+   - `HsoMenu.requestReopen()` khi click; `HsoMenu.tick(now)` (gọi từ `HsoAutoFarm.tick`) chờ
+     `er.x == null` (hộp thoại đóng) + 250ms rồi gọi `cy.b().q()`.
+
+## 4. File mod hiện tại (`src\mod`)
+
+- `HsoAdapter.java` — đọc state (map, vị trí, HP, portal, NPC cQ>=2, khu), di chuyển A*, nói (`say`), đổi khu, xin danh sách khu, đóng menu.
+- `HsoState.java` — snapshot. `HsoSpot.java` — điểm farm (map,x,y,channel).
+- `HsoBrain.java` — quyết định; bán kính 40px khi goback.
+- `HsoMapGraph.java` — đồ thị map + RMS `hso_graph`.
+- `HsoConfig.java` — hằng số (FARM_RADIUS_PX=144, ARRIVE_RADIUS_PX=40, ...).
+- `HsoAutoFarm.java` — vòng lặp chính, goback, đổi khu, gọi combat/menu; điểm vào `tick()`.
+- `HsoCombat.java` — tự đánh/skill.
+- `HsoOverlay.java` — ESP path + điểm farm + mũi tên/khung tới bảng khu.
+- `HsoMenu.java` — 4 mục menu + tự mở lại.
+- `HsoLog.java` — log `[HSO]`, xem trong game.
+
+## 5. Trạng thái & việc cần test
+
+**Đã hoạt động (user xác nhận):** goback về map, tìm bảng khu, đổi khu.
+**Mới thêm, CHƯA được user test:**
+- Tự đánh + dùng toàn bộ skill (`HsoCombat`) — cần test: có ra skill không, có bị đánh
+  lúc đang đi không (đã chặn `s.moving`), có kẹt khi không có target không.
+- Menu tự mở lại sau Ok — cần test xem có bị double-input (Ok vừa đóng vừa kích menu) không.
+  Nếu bị, tăng delay `reopenAt = now + 400L` trong `HsoMenu.tick`.
+
+## 6. Backup & khôi phục
+
+- Bản chạy tốt gần nhất (trước khi thêm combat): `backup\snapshot_20261203_211930\`
+  (gồm `mod\`, `tools_src\`, `build.ps1`, `NOTES.md`, `KnightOnline_v404.jar`).
+- Muốn back: copy `backup\snapshot_...\mod\*.java` đè `src\mod\`, rồi build lại.
+- Nên tạo snapshot mới trước mỗi thay đổi lớn.
+
+## 7. Cách xem log / debug
+
+- Log ra console emulator, tiền tố `HSO`; xem trong game ở menu `Xem log HSO`.
+- Dòng hữu ích: `GOBACK: tu luu diem...`, `START (goback) spot=...`, `doi khu...`/`da doi khu xong`,
+  `observe <STATE>`, `GO_SPOT: khong tim duoc duong`, `chua thay bang khu. objects map ...`.
+- Nếu mod không đổi khu: gửi dòng `objects map X: [cq=..]"<tên>"(x,y)` để biết tên/cq biển "khu".
+
+## 8. Ghi chú kỹ thuật dễ sai
+
+- File nguồn `src\decompiled\*.java` là **game đã patch** (đọc tham khảo, KHÔNG compile lại).
+- Compile `-source 1.4`: không dùng generic/enhanced-for; ép kiểu byte thủ công khi cần.
+- Chuỗi trong code mod nên để ASCII (tránh lỗi encoding khi javac mặc định); muốn tiếng Việt
+  dùng các hằng `fr.*` của game.
+- `HsoMenu.add` được gọi từ cả `cy.q()` và `cy.i()`; chỉ `cy.q()` thực sự nhận item.
+- Đổi tab skill (`cm.d`) phải nhớ khôi phục lại như cũ (đã làm trong `HsoCombat.castNext`).

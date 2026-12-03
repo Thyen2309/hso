@@ -1,0 +1,10 @@
+[INFO] org.recompile.freej2me.gamepad.GamepadReader: [Gamepad] Connected: Gamepad 0 (0)
+[INFO] Loading MIDlet: KnightOnline | Main Class: com.silverknight.TemMidlet
+[INFO] javax.microedition.midlet.MIDlet: Create MIDlet
+[INFO] javax.microedition.lcdui.Canvas: Create Canvas:240, 320
+[ERROR] org.recompile.mobile.MIDletLoader: Couldn't find resource 'x1/interface/iconarena.png' in jar: file:/E:/hso/KnightOnline_v404.jar
+[ERROR] org.recompile.mobile.MIDletLoader: Couldn't find resource 'x1/interface/iconarena.png' in jar: file:/E:/hso/KnightOnline_v404.jar
+[WARNING] javax.microedition.io.HttpConnectionImpl: 'closing' http connection
+HSO +0:00 graph: load 0 canh da hoc
+HSO +0:00 menu selfTest ok: "Goback: T?t" / "Luu diem farm" / "Xem log HSO" items=3
+HSO +0:00 waiting for game state (login/loading)

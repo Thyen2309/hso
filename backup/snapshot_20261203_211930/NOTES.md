@@ -1,0 +1,151 @@
+# HSO auto farm + Goback — ghi chú kỹ thuật
+
+Bản game: `KnightOnline_v404.jar` (MIDlet `com.silverknight.TemMidlet`, MIDP-2.0/CLDC-1.0).
+Mod được **patch thẳng vào jar**, không cần tool ngoài khi chơi.
+
+## Kiến trúc
+
+| Lớp | File | Việc |
+|---|---|---|
+| Adapter | `src/mod/HsoAdapter.java` | Đọc state, portal, gửi lệnh đi bộ |
+| State | `src/mod/HsoState.java` | Ảnh chụp map/vị trí/HP/portal |
+| Bộ não | `src/mod/HsoBrain.java` | WAIT → REVIVE → GO_MAP → GO_SPOT → HEAL → FARM |
+| Đồ thị map | `src/mod/HsoMapGraph.java` | BFS map + cạnh học được + lưu RMS |
+| Config | `src/mod/HsoConfig.java` | Bán kính farm, delay hồi sinh, giới hạn chết… |
+| Entry | `src/mod/HsoAutoFarm.java` | Vòng lặp, goback, chống chết lặp |
+| Menu | `src/mod/HsoMenu.java` | 2 mục trong menu Tự động |
+| Log | `src/mod/HsoLog.java` | Log tiền tố `HSO` |
+
+Hook (ASM, `tools/src/Inject.java`, idempotent):
+- `com.silverknight.a.b()` → `HsoAutoFarm.tick()` mỗi frame (~40ms).
+- `cy.q()` → `HsoMenu.add(t2)` sau dòng "Tự động đánh".
+
+## Field mapping
+
+| Ý nghĩa | Truy cập |
+|---|---|
+| Map id | `er.u.m` |
+| Kích thước map (tile) | `er.u.o`, `er.u.p` |
+| Tile size | `ge.C` (=24 px) |
+| Nhân vật mình | `cy.g` |
+| Toạ độ | `cy.g.bg`, `cy.g.bh` (pixel) |
+| Máu / max | `cy.g.bD`, `cy.g.bE` |
+| Chết | `cy.g.db == 4` hoặc `bD <= 0` |
+| Nút Auto của game | `cm.p` (`-1` = tắt) |
+| Cửa chuyển map | `ge.j` (vector `fo`) |
+| Tên map | `fr.hK[mapId]` |
+| Toạ độ map trên bản đồ thế giới | `dg.C[mapId]`, `dg.D[mapId]` |
+| Ảnh bản đồ thế giới | `x1/wm.png` |
+
+Lưu ý: map id **0** (Ngôi Làng Nhỏ) là map thật. Adapter nhận biết loading bằng
+`er.u.o <= 0 || er.u.p <= 0`, không dùng `mapId <= 0`.
+
+## Goback hoạt động thế nào
+
+1. **Bật Goback** (menu) → mod mới chạy. Khi Auto của game bật mà Goback chưa bật,
+   mod **không** làm gì (không tự hồi sinh / không tự quay về điểm cũ).
+2. **Tự nhớ điểm**: vừa bật Goback (khi chưa khoá điểm), mod tự lưu **map + toạ độ + khu**
+   đang đứng làm điểm quay về và điểm đổi khu.
+3. **Lưu điểm: Bật/Tắt** (menu) — bật thì **khoá** điểm hiện tại (map + toạ độ + khu);
+   tắt thì bỏ khoá, mod sẽ tự lưu lại điểm đang đứng.
+4. **Khi chết** (HP <= 0) và đang bật Goback:
+   - Có điểm → sau ~1.5s gọi action "Về làng" (`cy.g.a(3,0)`), rồi đi bộ về điểm.
+   - Thử tối đa 4 lần, cách nhau 5s. Chết quá 5 lần/10 phút thì tự tắt mod.
+5. **Đi bộ về map farm**:
+   - BFS trên đồ thị map (`HsoMapGraph`).
+   - Tại mỗi map, tìm đúng cửa chuyển bằng tên cửa (`fo.v`) so với `fr.hK`,
+     hoặc dùng toạ độ cửa đã học trước đó.
+   - Dùng A* của game (`er.e.a(...)`) để đi tới cửa.
+   - Khi qua cửa, server đổi map → mod ghi lại cạnh `map cũ → map mới`
+     kèm toạ độ cửa, lưu vào RMS.
+6. **Về đúng khu đã lưu**: khi đã tới đúng map farm nhưng khu (`ge.L`) khác khu đã lưu,
+   mod tự tìm **bảng "khu"** trong map, đi tới gần rồi bấm; server trả danh sách khu →
+   chọn lại đúng khu đã lưu. `ge.L` là **chỉ số khu**, dùng trực tiếp làm index.
+   - Có ESP (mũi tên + khung cyan) chỉ từ nhân vật tới bảng "khu" (`HsoOverlay`).
+   - So sánh khu hiện tại với khu đã lưu: trùng thì không đổi, khác mới đổi.
+   - Đổi xong (khu thực sự thay đổi) là **chấp nhận ngay**, không lặp lại ở bảng.
+7. **Về sát toạ độ farm**: khi goback, bán kính "tới đích" là 40px
+   (`HsoConfig.ARRIVE_RADIUS_PX`), không dùng bán kính farm 144px — tránh đứng lại
+   ở bảng khu (bảng thường nằm trong bán kính 6 ô). Vào sát 40px mới trả quyền cho Auto.
+   Lúc farm bình thường vẫn giữ bán kính 144px.
+
+> Qua map: hiện **bong bóng tin nhắn** trên đầu nhân vật (`cy.g.a(msg,true)`),
+> không còn mở hộp thông báo Ok mỗi lần đổi map.
+
+### Đồ thị map lấy từ đâu?
+
+Client có sẵn dữ liệu bản đồ thế giới:
+- `dg.C[]`, `dg.D[]`: toạ độ từng map trên ảnh `x1/wm.png`.
+- Các đường chấm trên `wm.png` chính là liên kết giữa các map.
+
+`HsoMapGraph` đã nạp sẵn các cạnh chính (0..79 + một số cụm). Cạnh nào sai sẽ bị
+đánh dấu `BAD` khi không tìm thấy cửa tương ứng; cạnh đi thật sẽ được **học** và
+ưu tiên dùng lại.
+
+### Lưu cạnh đã học
+
+Dùng `RecordStore` tên `hso_graph` (RMS của emulator). Mỗi bản ghi:
+`from, to, portalX, portalY`. Lần chơi sau tự nạp lại.
+Nếu emulator không hỗ trợ RMS, mod vẫn chạy với đồ thị mặc định (chỉ mất phần học).
+
+## Menu trong game
+
+Menu **Tự động** (nút A) có thêm:
+- `Goback: Bật/Tắt` — bật/tắt mod. Bật là tự nhớ điểm hiện tại (map + toạ độ + khu)
+  và hồi sinh/quay về điểm đó khi chết.
+- `Lưu điểm: Bật/Tắt` — bật thì **khoá** điểm hiện tại (map + toạ độ + khu);
+  tắt thì bỏ khoá (mod tự nhớ lại điểm đang đứng).
+
+Bật Auto của game **không** còn tự chạy mod; phải bật `Goback`.
+
+## Log để kiểm tra
+
+Log có tiền tố `HSO` (console emulator):
+- `LUU DIEM: BAT map=... pos=... khu=...` — khoá điểm farm.
+- `LUU DIEM: TAT` — bỏ khoá điểm.
+- `GOBACK: tu luu diem hien tai map=... pos=... khu=...` — tự nhớ điểm khi bật Goback.
+- `portals map X: [0](x,y)=TênMap ...` — tên các cửa map đang đứng.
+- `MAP A -> B` — vừa qua map (kèm bong bóng tin nhắn trong game).
+- `graph: hoc canh A -> B qua cong (x,y)` — đã học đường.
+- `REVIVE try=... ve lang (0)` / `REVIVE try=... hoi sinh tai cho (1)`.
+- `GO_MAP: map A -> B qua cong (x,y)` — đang đi qua cửa.
+- `khu X -> khu da luu Y (index i)` — đã đổi lại khu.
+- `chua thay bang khu. objects map X: [cq=..]"<tên>"(x,y) ...` — liệt kê mọi NPC/object ở map
+  để chỉ ra "bảng khu". Gửi dòng này nếu mod không tìm được bảng.
+- `goback: da ve toi diem farm...` — xong.
+
+Nếu thấy `GO_MAP: map A khong co cong sang map B`, nghĩa là tên cửa (`fo.v`)
+không khớp `fr.hK` hoặc đồ thị sai. Gửi log `portals map ...` để chỉnh bảng cạnh.
+
+### Nếu chết mà không thấy hồi sinh
+
+Xem log ngay lúc chết:
+- `DEAD lan ... | hp=... db=... started=... manual=... auto=...`
+  - `manual=false`: mod chưa bật (bấm `Goback: Bật` trước khi chết).
+  - `spot=-`: chưa tự nhớ điểm (chỉ khi bật Goback lúc còn sống).
+  - `hp` vẫn > 0: adapter chưa coi là chết.
+- Sau đó phải thấy `REVIVE try=... ve lang (0)` hoặc `hoi sinh tai cho (1)`.
+- Nếu thấy `revive: ...` là lỗi khi gửi lệnh, gửi nguyên dòng log đó.
+
+## Trạng thái
+
+- [x] Adapter read-only + log state.
+- [x] GO_SPOT: lệch quá bán kính R (6 ô) thì tự đi bộ về FARM_SPOT bằng A* của game.
+- [x] REVIVE: về làng / hồi sinh tại chỗ, chống chết lặp.
+- [x] GO_MAP: đồ thị map + BFS + xác nhận qua cổng + học đường + RMS.
+- [x] Menu Goback + `Luu diem: Bat/Tat`.
+- [x] Goback bật là tự nhớ điểm + khu; hồi sinh và quay về.
+- [x] Tự đổi lại khu đã lưu khi về tới map (dùng `ge.L` làm index).
+- [x] ESP chỉ tới bảng "khu" (chỉ khi cần đổi khu, ở đúng map farm).
+- [x] Qua map hiện bong bóng tin nhắn.
+- [ ] FARM chủ động (hiện để Auto của game đánh).
+- [ ] HEAL (dùng thuốc khi HP thấp).
+
+## Lệnh build
+
+```powershell
+powershell -ExecutionPolicy Bypass -File build.ps1
+```
+
+Chơi: mở `KnightOnline_v404.jar` bằng HERO Emulator V2 hoặc FreeJ2ME.
+Log mod có tiền tố `HSO` (console của emulator).
