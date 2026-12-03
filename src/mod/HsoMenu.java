@@ -13,6 +13,7 @@ public final class HsoMenu extends ez {
     private static eo itemGoback;
     private static eo itemSpot;
     private static eo itemCombat;
+    private static eo itemLogin;
     private static eo itemLog;
     private static boolean wantReopen;
     private static long reopenAt;
@@ -31,15 +32,20 @@ public final class HsoMenu extends ez {
             if (itemCombat == null) {
                 itemCombat = new eo("Tu danh", 80, INSTANCE);
             }
+            if (itemLogin == null) {
+                itemLogin = new eo("Auto login", 81, INSTANCE);
+            }
             if (itemLog == null) {
                 itemLog = new eo("Xem log HSO", 79, INSTANCE);
             }
             itemGoback.a = gobackLabel();
             itemSpot.a = spotLabel();
             itemCombat.a = combatLabel();
+            itemLogin.a = loginLabel();
             vector.a(itemGoback);
             vector.a(itemSpot);
             vector.a(itemCombat);
+            vector.a(itemLogin);
             vector.a(itemLog);
         } catch (Throwable t) {
             HsoLog.e("menu add: " + t);
@@ -67,6 +73,11 @@ public final class HsoMenu extends ez {
     private static String combatLabel() {
         String state = HsoAutoFarm.combatOn ? fr.db : fr.dc;
         return "Tu danh: " + state;
+    }
+
+    private static String loginLabel() {
+        String state = HsoReconnect.enabled ? fr.db : fr.dc;
+        return "Auto login: " + state;
     }
 
     /** Xong 1 hanh dong menu -> xin mo lai menu khi hop thoai Ok dong. */
@@ -116,6 +127,11 @@ public final class HsoMenu extends ez {
                 itemCombat.a = combatLabel();
                 er.a(itemCombat.a);
                 requestReopen();
+            } else if (id == 81) {
+                HsoReconnect.enabled = !HsoReconnect.enabled;
+                itemLogin.a = loginLabel();
+                er.a(itemLogin.a);
+                requestReopen();
             } else if (id == 79) {
                 er.c(HsoLog.tail(1200), new eo(fr.ac, -1));
                 requestReopen();
@@ -128,6 +144,8 @@ public final class HsoMenu extends ez {
     public static void selfTest() {
         t v = new t("hso selftest");
         add(v);
-        HsoLog.i("menu selfTest ok: \"" + itemGoback.a + "\" / \"" + itemSpot.a + "\" / \"" + itemCombat.a + "\" / \"" + itemLog.a + "\" items=" + v.a());
+        HsoLog.i("menu selfTest ok: \"" + itemGoback.a + "\" / \"" + itemSpot.a
+                + "\" / \"" + itemCombat.a + "\" / \"" + itemLogin.a
+                + "\" / \"" + itemLog.a + "\" items=" + v.a());
     }
 }

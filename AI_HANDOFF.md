@@ -103,6 +103,31 @@ Build sẽ: compile stub → compile `src\mod\*.java` → compile injector → c
    - `HsoMenu.requestReopen()` khi click; `HsoMenu.tick(now)` (gọi từ `HsoAutoFarm.tick`) chờ
      `er.x == null` (hộp thoại đóng) + 250ms rồi gọi `cy.b().q()`.
 
+9. **Thêm Auto login lại khi bị văng (mới nhất, đã bổ sung login screen)**
+   - `HsoReconnect.java`, gọi ở đầu `HsoAutoFarm.tick`.
+   - **Màn hình đăng nhập `dd`** (`er.b == er.d`) có tài khoản đã lưu
+     (`user_pass`/`dd.m`) → sau 12s tự gọi `er.d.b(0,0)` = nút "Chơi Tiếp"
+     (`o/p` đặc biệt thì `er.d.b(4,0)`). Áp dụng cả khi mới mở game.
+   - Mất kết nối: `gp.b` hoặc `e.a().b()==false` → hẹn 12s
+     (`HsoConfig.AUTO_LOGIN_DELAY_MS`).
+   - Mỗi lần thử: `gp.b=false; er.l(); e.a().c(); er.d.a(); dd.m();`
+     rồi `er.r(); gr.a().a(user,pass,es.a,"0","0","0",-1,(byte)-1);`
+     và `gr.a().i((byte)61)` nếu cần danh sách nhân vật.
+   - Đang ở màn hình giới thiệu `dk` (`er.h`) → tự `er.h.g()` để vào game.
+   - **Màn hình chọn nhân vật `di` (`er.k`, các đảo + "Tạo mới" + "Thoát")**:
+     đợi 3s (`AUTO_SELECT_DELAY_MS`) rồi gọi `er.k.i()` giống bấm vào đảo
+     nhân vật đang chọn (`di.c`; nếu sai thì `c=0`). Nếu `di.f.a()==0` thì
+     không tự tạo, chỉ log. Kẹt >10s thì reset `di.h/di.i` và chọn lại.
+     Nếu chọn xong mất kết nối → relogin 12s.
+   - Dự phòng danh sách nhân vật `db` (`P == 0`): đợi 3s rồi chọn nhân vật hợp lệ
+     (`db.b().b`; ưu tiên `db.b().m`, không thì index đầu `bS != -1`) và gọi
+     `db.b().a(4,0)`. Nếu vẫn ở `db` sau 8s → chọn lại.
+   - Menu thêm `Auto login: Bat/Tat` (id 81, mặc định Bật). `HsoCombat.reset()`;
+     `HsoAutoFarm.onReconnected()` reset state để không đi loan sau relogin.
+   - **Cần test thật:** bị văng có tự về login + gửi login không; sau login có vào
+     thẳng game hay kẹt ở màn hình giới thiệu / danh sách nhân vật; nếu kẹt gửi log
+     `AUTO LOGIN ...` + cho biết đang ở màn hình nào.
+
 ## 4. File mod hiện tại (`src\mod`)
 
 - `HsoAdapter.java` — đọc state (map, vị trí, HP, portal, NPC cQ>=2, khu), di chuyển A*, nói (`say`), đổi khu, xin danh sách khu, đóng menu.
@@ -113,7 +138,8 @@ Build sẽ: compile stub → compile `src\mod\*.java` → compile injector → c
 - `HsoAutoFarm.java` — vòng lặp chính, goback, đổi khu, gọi combat/menu; điểm vào `tick()`.
 - `HsoCombat.java` — tự đánh/skill.
 - `HsoOverlay.java` — ESP path + điểm farm + mũi tên/khung tới bảng khu.
-- `HsoMenu.java` — 4 mục menu + tự mở lại.
+- `HsoMenu.java` — 5 mục menu + tự mở lại.
+- `HsoReconnect.java` — tự đăng nhập lại khi mất kết nối (12s/lần).
 - `HsoLog.java` — log `[HSO]`, xem trong game.
 
 ## 5. Trạng thái & việc cần test

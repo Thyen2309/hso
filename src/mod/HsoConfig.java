@@ -29,6 +29,11 @@ public final class HsoConfig {
     public static final boolean ALLOW_INPLACE_REVIVE = true;
     public static final int REVIVE_FIRST_WAIT_MS = 1500;
 
+    /** Tu dong dang nhap lai khi bi vang: moi lan cach nhau 12s. */
+    public static final long AUTO_LOGIN_DELAY_MS = 12000L;
+    /** Sau khi login, doi 3s o danh sach nhan vat roi tu chon nhan vat. */
+    public static final long AUTO_SELECT_DELAY_MS = 3000L;
+
     private HsoConfig() {
     }
 }

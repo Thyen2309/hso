@@ -2,6 +2,6 @@
 [INFO] Loading MIDlet: KnightOnline | Main Class: com.silverknight.TemMidlet
 [INFO] javax.microedition.midlet.MIDlet: Create MIDlet
 [INFO] javax.microedition.lcdui.Canvas: Create Canvas:240, 320
-[ERROR] org.recompile.mobile.MIDletLoader: Couldn't find resource 'x1/interface/iconarena.png' in jar: file:/E:/hso/KnightOnline_v404.jar
-[ERROR] org.recompile.mobile.MIDletLoader: Couldn't find resource 'x1/interface/iconarena.png' in jar: file:/E:/hso/KnightOnline_v404.jar
+[ERROR] org.recompile.mobile.MIDletLoader: Couldn't find resource 'x1/interface/iconarena.png' in jar: file:/D:/hso/KnightOnline_v404.jar
+[ERROR] org.recompile.mobile.MIDletLoader: Couldn't find resource 'x1/interface/iconarena.png' in jar: file:/D:/hso/KnightOnline_v404.jar
 [WARNING] javax.microedition.io.HttpConnectionImpl: 'closing' http connection

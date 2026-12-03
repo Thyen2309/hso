@@ -14,7 +14,8 @@ Mod được **patch thẳng vào jar**, không cần tool ngoài khi chơi.
 | Config | `src/mod/HsoConfig.java` | Bán kính farm, delay hồi sinh, giới hạn chết… |
 | Entry | `src/mod/HsoAutoFarm.java` | Vòng lặp, goback, chống chết lặp |
 | Combat | `src/mod/HsoCombat.java` | Tự đánh + dùng toàn bộ skill khi đứng yên |
-| Menu | `src/mod/HsoMenu.java` | Goback / Lưu điểm / Tự đánh / Xem log + tự mở lại menu |
+| Auto login | `src/mod/HsoReconnect.java` | Tự đăng nhập lại khi mất kết nối (12s/lần) |
+| Menu | `src/mod/HsoMenu.java` | Goback / Lưu điểm / Tự đánh / Auto login / Xem log + tự mở lại menu |
 | Log | `src/mod/HsoLog.java` | Log tiền tố `HSO` |
 
 Hook (ASM, `tools/src/Inject.java`, idempotent):
@@ -99,11 +100,45 @@ Menu **Tự động** (nút A) có thêm:
 - `Tự đánh: Bật/Tắt` (mặc định **Tắt**) — bật thì khi đứng yên ở bãi farm tự chọn quái
   gần nhất và dùng lần lượt **tất cả skill** trên 3 tab thanh kỹ năng (kể cả đánh thường).
   Chỉ chạy khi `Goback` đang bật.
+- `Auto login: Bật/Tắt` (mặc định **Bật**) — tự đăng nhập lại khi bị văng server,
+  mỗi lần cách nhau **12s**.
 - `Xem log HSO` — xem log gần đây.
 - Sau khi bấm một mục rồi bấm **Ok**, menu **tự mở lại** (`cy.b().q()`), không phải
   mở lại từ đầu.
 
 Bật Auto của game **không** còn tự chạy mod; phải bật `Goback`.
+
+## Tự động đăng nhập lại (Auto login)
+
+- **Màn hình đăng nhập `dd`** (có nút "Chơi Tiếp: tên_tài_khoản", "Máy chủ: ..."):
+  nếu đã có tài khoản lưu trong RMS `user_pass`, mod **tự bấm "Chơi Tiếp" sau 12s**
+  — áp dụng cả khi mới mở game hoặc bị thoát ra màn hình này, không cần trước đó
+  đã vào game.
+- **Mất kết nối trong game**: phát hiện qua `gp.b` (cờ mất kết nối của game) hoặc
+  socket `e.a().b() == false`.
+- Mỗi lần thử cách nhau **12s** (`HsoConfig.AUTO_LOGIN_DELAY_MS`):
+  1. Đóng socket cũ (`e.a().c()`), xoá `gp.b/c/d`, đóng hộp thoại.
+  2. Về màn hình đăng nhập (`er.d.a()`), nạp tài khoản đã lưu trong RMS
+     `user_pass` (`dd.m()`).
+  3. Kết nối lại (`er.r()`) và gửi đúng gói đăng nhập như lúc bấm tay
+     (`gr.a().a(user, pass, ...)`), kèm xin danh sách nhân vật nếu cần.
+  4. Nếu đang ở màn hình giới thiệu (`dk`, `er.h`) thì tự bấm Next để vào game.
+  5. Nếu dừng ở **màn hình chọn nhân vật** (`di` = `er.k`, các đảo nhân vật +
+     "Tạo mới" + "Thoát"): đợi **3s** (`HsoConfig.AUTO_SELECT_DELAY_MS`) rồi
+     gọi `er.k.i()` — giống bấm vào đảo nhân vật đang chọn (index 0 nếu index
+     hiện tại không hợp lệ). Nếu chưa có nhân vat nào thì báo log, không tự tạo.
+     - Nếu chọn xong mà mất kết nối / bị đẩy về màn hình đăng nhập: tự đăng nhập
+       lại sau 12s như trên.
+     - Nếu sau 10s vẫn kẹt ở màn hình này: reset animation và chọn lại.
+  6. Dự phòng thêm cho **danh sách nhân vat dạng `db`** (`P == 0`): đợi 3s rồi
+     chọn nhân vat hợp lệ và gọi `db.b().a(4,0)`.
+- Sau khi login lại: reset state mod (`HsoAutoFarm.onReconnected`), nếu Goback đang
+  bật và có điểm farm thì tiếp tục goback/farm.
+- Cần tài khoản đã được game lưu (`user_pass` RMS). Nếu chưa từng đăng nhập bằng
+  tay trên máy đó thì không có gì để auto login.
+- Nếu sau auto login game dừng ở **danh sách nhân vật** (`db`), mod tạm dừng để
+  tránh điều khiển sai; bấm chọn nhân vật. Nếu muốn mod tự chọn luôn, gửi log
+  `AUTO LOGIN ...` + cho biết màn hình đang đứng.
 
 ## Log để kiểm tra
 
@@ -119,6 +154,16 @@ Log có tiền tố `HSO` (console emulator):
 - `khu X -> khu da luu Y (index i)` — đã đổi lại khu.
 - `chua thay bang khu. objects map X: [cq=..]"<tên>"(x,y) ...` — liệt kê mọi NPC/object ở map
   để chỉ ra "bảng khu". Gửi dòng này nếu mod không tìm được bảng.
+- `AUTO LOGIN: mat ket noi -> thu dang nhap lai sau 12s`.
+- `AUTO LOGIN: lan N - dong ket noi cu, dang nhap lai`.
+- `AUTO LOGIN: da gui dang nhap user=...` — đã gửi gói đăng nhập.
+- `AUTO LOGIN: da ket noi lai / dang o man hinh game`.
+- `AUTO LOGIN: khong co tai khoan da luu (user_pass RMS)` — chưa có tài khoản lưu.
+- `AUTO LOGIN: dang o man hinh dang nhap, tu bam Choi Tiep sau 12s`.
+- `AUTO LOGIN: bam Choi Tiep o man hinh dang nhap (lan N)`.
+- `AUTO LOGIN: man hinh db P=.. so nhan vat=..` — đang ở danh sách nhân vật.
+- `AUTO LOGIN: dang o danh sach nhan vat, cho 3s roi tu chon`.
+- `AUTO LOGIN: tu chon nhan vat "<tên>" (index N)`.
 - `goback: da ve toi diem farm...` — xong.
 
 Nếu thấy `GO_MAP: map A khong co cong sang map B`, nghĩa là tên cửa (`fo.v`)
@@ -147,6 +192,7 @@ Xem log ngay lúc chết:
 - [x] Qua map hiện bong bóng tin nhắn.
 - [x] Tự đánh + dùng toàn bộ skill khi đứng yên (`HsoCombat`, toggle `Tu danh`).
 - [x] Bấm menu + Ok tự mở lại menu Tự động.
+- [x] Tự đăng nhập lại khi bị văng (12s/lần, menu `Auto login`).
 - [ ] HEAL (dùng thuốc khi HP thấp).
 
 ## Lệnh build

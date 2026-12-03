@@ -17,6 +17,14 @@ public final class HsoCombat {
     private HsoCombat() {
     }
 
+    /** Reset sau khi auto-login lai. */
+    public static void reset() {
+        slot = -1;
+        tab = 0;
+        lastCastAt = 0L;
+        lastLog = 0L;
+    }
+
     public static void tick(HsoState s, long now) {
         if (!HsoAutoFarm.combatOn || s.isDead || s.moving) {
             return;

@@ -74,6 +74,19 @@ public final class HsoAutoFarm {
         }
     }
 
+    /** Goi sau khi auto-login gui lai goi tin dang nhap: bo state cu de tranh di loan. */
+    public static void onReconnected() {
+        started = false;
+        lastMapId = -1;
+        lastPortalCount = 0;
+        pendingDest = -1;
+        deadSince = 0L;
+        reviveTries = 0;
+        gobackActive = manualOn && spot != null;
+        HsoCombat.reset();
+        HsoLog.i("AUTO LOGIN: reset state mod, se tiep tuc sau khi vao game");
+    }
+
     /** Nut "Luu diem: Bat/Tat": bat = luu map + vi tri + KHU + bat quay ve; tat = bo diem. */
     public static void toggleSpot() {
         if (spotEnabled) {
@@ -111,6 +124,11 @@ public final class HsoAutoFarm {
         lastTick = l2;
         try {
             int n2;
+            // Auto login: dang offline / dang dang nhap lai thi khong xu ly
+            // goback/combat tren du lieu cu.
+            if (HsoReconnect.tick(l2)) {
+                return;
+            }
             HsoMapGraph.ensureLoaded();
             HsoState hsoState = ADAPTER.readState();
             if (!selfTested) {
