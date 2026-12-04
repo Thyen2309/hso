@@ -16,7 +16,10 @@
 powershell -ExecutionPolicy Bypass -File "C:\Users\PC\Desktop\mod\New folder\hso\build.ps1"
 ```
 Build sẽ: compile stub → compile `src\mod\*.java` → compile injector → chạy `Inject`
-(patch `com/silverknight/a.class` + `cy.class`, replace các class mod) → ghi đè `KnightOnline_v404.jar` và copy ra `dist`.
+(patch `com/silverknight/a.class` + `cy.class`, replace các class mod) → ghi đè `KnightOnline_v404.jar` và copy ra `dist` + `release`.
+
+> **Bản phát hành:** `release\KnightOnline_v404.jar` — chỉ 1 file duy nhất, mod đã patch
+> bên trong, copy sang máy khác là chạy. `build.ps1` tự cập nhật file này mỗi lần build.
 
 > Injector **idempotent**: chạy lại thì báo `tick hook da co` / `menu hook da co` và bỏ qua.
 > Vì vậy thêm/bớt item trong `HsoMenu.add` **không cần** re-inject — chỉ cần build lại (class mod được replace).

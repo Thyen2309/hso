@@ -217,5 +217,10 @@ Xem log ngay lúc chết:
 powershell -ExecutionPolicy Bypass -File build.ps1
 ```
 
-Chơi: mở `KnightOnline_v404.jar` bằng HERO Emulator V2 hoặc FreeJ2ME.
+Mỗi lần build xong sẽ tự cập nhật **1 file phát hành duy nhất**:
+`release\KnightOnline_v404.jar` — chỉ cần copy file này sang máy khác là chạy
+được full game + mod (mod đã patch thẳng trong jar). Không cần file nào khác.
+
+Chơi: mở `KnightOnline_v404.jar` (hoặc `release\KnightOnline_v404.jar`) bằng
+HERO Emulator V2 hoặc FreeJ2ME.
 Log mod có tiền tố `HSO` (console của emulator).
