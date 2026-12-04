@@ -43,9 +43,11 @@ Hook (ASM, `tools/src/Inject.java`, idempotent):
 | Skill bar | `cm.z[tab][slot]` (3×5), `cm.d` = tab, `fx.c==fx.f` = skill |
 | Dùng skill | `cy.g.a(slot, true)` |
 | Hành trang | `ax.ai` (vector `ax`) |
-| Đồ cho pet ăn | `ax.ab == 14` (packet `gs.aU`: `u=9`, `ab=14`) |
+| Túi pet | `ax.ak` (vector `ax`) |
+| Pet (thú) | vật phẩm `ax.u == 9` |
 | Màu đồ | `ax.U` (1 xanh, 2 vàng, 3 tím, 4 cam; >=20 = nâng cấp) |
-| Cho pet ăn | `gr.a().c(em.bo, (short)item.V)` (`em.bo`=2) |
+| Cho pet ăn | `gr.a().a((short)pet.V, (short)item.V, (byte)item.u, src)` (cmd 45) |
+| `src` khi cho ăn | `dz.aM`: 0 = pet ở túi pet, 1 = pet ở hành trang |
 
 Lưu ý: map id **0** (Ngôi Làng Nhỏ) là map thật. Adapter nhận biết loading bằng
 `er.u.o <= 0 || er.u.p <= 0`, không dùng `mapId <= 0`.
@@ -110,8 +112,9 @@ Menu **Tự động** (nút A) có thêm:
   Chỉ chạy khi `Goback` đang bật.
 - `Auto login: Bật/Tắt` (mặc định **Bật**) — tự đăng nhập lại khi bị văng server,
   mỗi lần cách nhau **12s**.
-- `Pet ăn: Tắt/Xanh/Vàng/Tím/Cam` — tự cho pet ăn đồ **cho pet ăn** (`ax.ab == 14`)
-  trong hành trang, lọc theo màu (`ax.U`: 1 xanh, 2 vàng, 3 tím, 4 cam).
+- `Pet ăn: Tắt/Xanh/Vàng/Tím/Cam` — tự cho pet ăn đồ trong **hành trang** (`ax.ai`),
+  lọc theo màu (`ax.U`: 1 xanh, 2 vàng, 3 tím, 4 cam). Pet tìm trong túi pet (`ax.ak`,
+  `ax.u == 9`) hoặc pet vừa mở. Lệnh: `gr.a().a(pet.V, item.V, item.u, src)`.
   Lọc **"từ màu đó trở xuống"**: Xanh = chỉ xanh; Vàng = xanh+vàng;
   Tím = xanh+vàng+tím; Cam = tất cả (kể cả đồ thường). Bấm để xoay vòng.
   Chạy độc lập với Goback (chỉ cần bật mục này).

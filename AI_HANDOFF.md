@@ -110,12 +110,16 @@ Build sẽ: compile stub → compile `src\mod\*.java` → compile injector → c
    - Tự đăng nhập lại khi mất kết nối (12s/lần), dùng tài khoản lưu RMS `user_pass`.
 
 10. **Auto cho pet ăn theo màu** (mới nhất): `HsoFeed.java`, menu `Pet ăn` (id 82).
-   - Quét hành trang `ax.ai`, lấy món `ax.ab == 14` (đồ cho pet ăn; packet `gs.aU` đặt `u=9, ab=14`).
+   - Pet = vật phẩm `ax.u == 9`, tìm trong túi pet `ax.ak` (src=0) hoặc `dz.aL`
+     (pet vừa mở) hoặc hành trang `ax.ai` (src=1).
+   - Đồ cho ăn = vật phẩm trong **hành trang** `ax.ai` (bỏ qua `u==9`, đồ đang mặc/khóa `f()`).
    - Màu món = `ax.U` (1 xanh, 2 vàng, 3 tím, 4 cam; >=20 là nâng cấp).
    - Lọc **"từ màu đó trở xuống"**: xanh=chỉ xanh; vàng=1..2; tím=1..3; cam=tất cả.
-   - Gửi `gr.a().c(em.bo, (short)item.V)` (`em.bo` = 2) — đúng như game `er.a(cj,byte)`.
+   - Lệnh đúng như dialog "Cho ăn" của game (cmd 45):
+     `gr.a().a((short)pet.V, (short)item.V, (byte)item.u, src)`.
    - Xoay vòng menu: Tắt→Xanh→Vàng→Tím→Cam→Tắt. Chạy độc lập Goback (chỉ cần bật mục này).
    - Chống spam: sau khi cho ăn 1 món, bỏ qua món đó 5s cho server cập nhật hành trang.
+   - Log chẩn đoán khi không ăn: `pet an: khong co do phu hop (muc N) pet=.. items=[u=..,mau=..,ab=..]"tên"...`
 
 9. **Thêm Auto login lại khi bị văng (mới nhất, đã bổ sung login screen)**
    - `HsoReconnect.java`, gọi ở đầu `HsoAutoFarm.tick`.
@@ -165,9 +169,11 @@ Build sẽ: compile stub → compile `src\mod\*.java` → compile injector → c
   lúc đang đi không (đã chặn `s.moving`), có kẹt khi không có target không.
 - Menu tự mở lại sau Ok — cần test xem có bị double-input (Ok vừa đóng vừa kích menu) không.
   Nếu bị, tăng delay `reopenAt = now + 400L` trong `HsoMenu.tick`.
-- Pet ăn theo màu (`HsoFeed`) — cần test: có tìm đúng món `ax.ab==14` không, màu `ax.U`
-  có đúng xanh/vàng/tím/cam không, có ăn nhầm đồ không. Log `pet an: cho an ...` /
-  `pet an: khong co do phu hop`. Nếu không ăn, gửi log để kiểm `ab`/`U` thực tế.
+- Pet ăn theo màu (`HsoFeed`) — đã sửa sang lệnh cmd 45 `gr.a().a(pet.V,item.V,item.u,src)`.
+  Cần test: có tìm được pet (`ax.u==9` trong `ax.ak`/`ax.ai`) không, có cho ăn không,
+  màu `ax.U` có đúng xanh/vàng/tím/cam không, có ăn nhầm đồ không. Log `pet an: cho an ...` /
+  `pet an: khong co do phu hop ... items=[u=..,mau=..,ab=..]"tên"`. Nếu không ăn, gửi log
+  dòng này để kiểm `u`/`U`/`ab` thực tế.
 - Snapshot trước khi thêm pet: `backup\snapshot_20261204_190426\`.
 
 ## 6. Backup & khôi phục
