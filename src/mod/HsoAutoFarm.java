@@ -8,6 +8,8 @@ public final class HsoAutoFarm {
     public static boolean spotEnabled;
     /** Tu danh + dung tat ca skill khi dung yen o bai farm (mac dinh TAT, bam menu de bat). */
     public static boolean combatOn;
+    /** Pet an do theo mau: 0 tat, 1 xanh, 2 vang, 3 tim, 4 cam. */
+    public static int petFeedState;
     static HsoSpot spot;
     private static boolean spotManual;
     private static boolean started;
@@ -152,6 +154,9 @@ public final class HsoAutoFarm {
                 wasLoading = false;
             }
             HsoMenu.tick(l2);
+            if (!hsoState.isDead) {
+                HsoFeed.tick(l2);
+            }
             HsoAutoFarm.onMapChanged(hsoState, l2);
             HsoAutoFarm.learnLiveEdges(hsoState);
             HsoAutoFarm.snapshot(hsoState);

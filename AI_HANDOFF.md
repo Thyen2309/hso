@@ -103,6 +103,17 @@ Build sẽ: compile stub → compile `src\mod\*.java` → compile injector → c
    - `HsoMenu.requestReopen()` khi click; `HsoMenu.tick(now)` (gọi từ `HsoAutoFarm.tick`) chờ
      `er.x == null` (hộp thoại đóng) + 250ms rồi gọi `cy.b().q()`.
 
+9. **Auto login** (user làm): `HsoReconnect.java`, menu `Auto login` (id 81).
+   - Tự đăng nhập lại khi mất kết nối (12s/lần), dùng tài khoản lưu RMS `user_pass`.
+
+10. **Auto cho pet ăn theo màu** (mới nhất): `HsoFeed.java`, menu `Pet ăn` (id 82).
+   - Quét hành trang `ax.ai`, lấy món `ax.ab == 14` (đồ cho pet ăn; packet `gs.aU` đặt `u=9, ab=14`).
+   - Màu món = `ax.U` (1 xanh, 2 vàng, 3 tím, 4 cam; >=20 là nâng cấp).
+   - Lọc **"từ màu đó trở xuống"**: xanh=chỉ xanh; vàng=1..2; tím=1..3; cam=tất cả.
+   - Gửi `gr.a().c(em.bo, (short)item.V)` (`em.bo` = 2) — đúng như game `er.a(cj,byte)`.
+   - Xoay vòng menu: Tắt→Xanh→Vàng→Tím→Cam→Tắt. Chạy độc lập Goback (chỉ cần bật mục này).
+   - Chống spam: sau khi cho ăn 1 món, bỏ qua món đó 5s cho server cập nhật hành trang.
+
 9. **Thêm Auto login lại khi bị văng (mới nhất, đã bổ sung login screen)**
    - `HsoReconnect.java`, gọi ở đầu `HsoAutoFarm.tick`.
    - **Màn hình đăng nhập `dd`** (`er.b == er.d`) có tài khoản đã lưu
@@ -137,8 +148,9 @@ Build sẽ: compile stub → compile `src\mod\*.java` → compile injector → c
 - `HsoConfig.java` — hằng số (FARM_RADIUS_PX=144, ARRIVE_RADIUS_PX=40, ...).
 - `HsoAutoFarm.java` — vòng lặp chính, goback, đổi khu, gọi combat/menu; điểm vào `tick()`.
 - `HsoCombat.java` — tự đánh/skill.
+- `HsoFeed.java` — tự cho pet ăn đồ theo màu (menu `Pet ăn`).
 - `HsoOverlay.java` — ESP path + điểm farm + mũi tên/khung tới bảng khu.
-- `HsoMenu.java` — 5 mục menu + tự mở lại.
+- `HsoMenu.java` — 6 mục menu + tự mở lại.
 - `HsoReconnect.java` — tự đăng nhập lại khi mất kết nối (12s/lần).
 - `HsoLog.java` — log `[HSO]`, xem trong game.
 
@@ -150,6 +162,10 @@ Build sẽ: compile stub → compile `src\mod\*.java` → compile injector → c
   lúc đang đi không (đã chặn `s.moving`), có kẹt khi không có target không.
 - Menu tự mở lại sau Ok — cần test xem có bị double-input (Ok vừa đóng vừa kích menu) không.
   Nếu bị, tăng delay `reopenAt = now + 400L` trong `HsoMenu.tick`.
+- Pet ăn theo màu (`HsoFeed`) — cần test: có tìm đúng món `ax.ab==14` không, màu `ax.U`
+  có đúng xanh/vàng/tím/cam không, có ăn nhầm đồ không. Log `pet an: cho an ...` /
+  `pet an: khong co do phu hop`. Nếu không ăn, gửi log để kiểm `ab`/`U` thực tế.
+- Snapshot trước khi thêm pet: `backup\snapshot_20261204_190426\`.
 
 ## 6. Backup & khôi phục
 

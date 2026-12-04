@@ -14,6 +14,7 @@ public final class HsoMenu extends ez {
     private static eo itemSpot;
     private static eo itemCombat;
     private static eo itemLogin;
+    private static eo itemPet;
     private static eo itemLog;
     private static boolean wantReopen;
     private static long reopenAt;
@@ -35,6 +36,9 @@ public final class HsoMenu extends ez {
             if (itemLogin == null) {
                 itemLogin = new eo("Auto login", 81, INSTANCE);
             }
+            if (itemPet == null) {
+                itemPet = new eo("Pet an", 82, INSTANCE);
+            }
             if (itemLog == null) {
                 itemLog = new eo("Xem log HSO", 79, INSTANCE);
             }
@@ -42,10 +46,12 @@ public final class HsoMenu extends ez {
             itemSpot.a = spotLabel();
             itemCombat.a = combatLabel();
             itemLogin.a = loginLabel();
+            itemPet.a = petLabel();
             vector.a(itemGoback);
             vector.a(itemSpot);
             vector.a(itemCombat);
             vector.a(itemLogin);
+            vector.a(itemPet);
             vector.a(itemLog);
         } catch (Throwable t) {
             HsoLog.e("menu add: " + t);
@@ -78,6 +84,16 @@ public final class HsoMenu extends ez {
     private static String loginLabel() {
         String state = HsoReconnect.enabled ? fr.db : fr.dc;
         return "Auto login: " + state;
+    }
+
+    private static String petLabel() {
+        switch (HsoAutoFarm.petFeedState) {
+            case 1: return "Pet an: Xanh";
+            case 2: return "Pet an: Vang";
+            case 3: return "Pet an: Tim";
+            case 4: return "Pet an: Cam";
+            default: return "Pet an: Tat";
+        }
     }
 
     /** Xong 1 hanh dong menu -> xin mo lai menu khi hop thoai Ok dong. */
@@ -132,6 +148,11 @@ public final class HsoMenu extends ez {
                 itemLogin.a = loginLabel();
                 er.a(itemLogin.a);
                 requestReopen();
+            } else if (id == 82) {
+                HsoAutoFarm.petFeedState = (HsoAutoFarm.petFeedState + 1) % 5;
+                itemPet.a = petLabel();
+                er.a(itemPet.a);
+                requestReopen();
             } else if (id == 79) {
                 er.c(HsoLog.tail(1200), new eo(fr.ac, -1));
                 requestReopen();
@@ -146,6 +167,6 @@ public final class HsoMenu extends ez {
         add(v);
         HsoLog.i("menu selfTest ok: \"" + itemGoback.a + "\" / \"" + itemSpot.a
                 + "\" / \"" + itemCombat.a + "\" / \"" + itemLogin.a
-                + "\" / \"" + itemLog.a + "\" items=" + v.a());
+                + "\" / \"" + itemPet.a + "\" / \"" + itemLog.a + "\" items=" + v.a());
     }
 }

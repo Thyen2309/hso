@@ -14,8 +14,9 @@ Mod được **patch thẳng vào jar**, không cần tool ngoài khi chơi.
 | Config | `src/mod/HsoConfig.java` | Bán kính farm, delay hồi sinh, giới hạn chết… |
 | Entry | `src/mod/HsoAutoFarm.java` | Vòng lặp, goback, chống chết lặp |
 | Combat | `src/mod/HsoCombat.java` | Tự đánh + dùng toàn bộ skill khi đứng yên |
+| Pet feed | `src/mod/HsoFeed.java` | Tự cho pet ăn đồ lọc theo màu |
 | Auto login | `src/mod/HsoReconnect.java` | Tự đăng nhập lại khi mất kết nối (12s/lần) |
-| Menu | `src/mod/HsoMenu.java` | Goback / Lưu điểm / Tự đánh / Auto login / Xem log + tự mở lại menu |
+| Menu | `src/mod/HsoMenu.java` | Goback / Lưu điểm / Tự đánh / Auto login / Pet ăn / Xem log |
 | Log | `src/mod/HsoLog.java` | Log tiền tố `HSO` |
 
 Hook (ASM, `tools/src/Inject.java`, idempotent):
@@ -38,6 +39,13 @@ Hook (ASM, `tools/src/Inject.java`, idempotent):
 | Tên map | `fr.hK[mapId]` |
 | Toạ độ map trên bản đồ thế giới | `dg.C[mapId]`, `dg.D[mapId]` |
 | Ảnh bản đồ thế giới | `x1/wm.png` |
+| Mục tiêu đang chọn | `cy.i` |
+| Skill bar | `cm.z[tab][slot]` (3×5), `cm.d` = tab, `fx.c==fx.f` = skill |
+| Dùng skill | `cy.g.a(slot, true)` |
+| Hành trang | `ax.ai` (vector `ax`) |
+| Đồ cho pet ăn | `ax.ab == 14` (packet `gs.aU`: `u=9`, `ab=14`) |
+| Màu đồ | `ax.U` (1 xanh, 2 vàng, 3 tím, 4 cam; >=20 = nâng cấp) |
+| Cho pet ăn | `gr.a().c(em.bo, (short)item.V)` (`em.bo`=2) |
 
 Lưu ý: map id **0** (Ngôi Làng Nhỏ) là map thật. Adapter nhận biết loading bằng
 `er.u.o <= 0 || er.u.p <= 0`, không dùng `mapId <= 0`.
@@ -102,6 +110,11 @@ Menu **Tự động** (nút A) có thêm:
   Chỉ chạy khi `Goback` đang bật.
 - `Auto login: Bật/Tắt` (mặc định **Bật**) — tự đăng nhập lại khi bị văng server,
   mỗi lần cách nhau **12s**.
+- `Pet ăn: Tắt/Xanh/Vàng/Tím/Cam` — tự cho pet ăn đồ **cho pet ăn** (`ax.ab == 14`)
+  trong hành trang, lọc theo màu (`ax.U`: 1 xanh, 2 vàng, 3 tím, 4 cam).
+  Lọc **"từ màu đó trở xuống"**: Xanh = chỉ xanh; Vàng = xanh+vàng;
+  Tím = xanh+vàng+tím; Cam = tất cả (kể cả đồ thường). Bấm để xoay vòng.
+  Chạy độc lập với Goback (chỉ cần bật mục này).
 - `Xem log HSO` — xem log gần đây.
 - Sau khi bấm một mục rồi bấm **Ok**, menu **tự mở lại** (`cy.b().q()`), không phải
   mở lại từ đầu.
@@ -164,6 +177,8 @@ Log có tiền tố `HSO` (console emulator):
 - `AUTO LOGIN: man hinh db P=.. so nhan vat=..` — đang ở danh sách nhân vật.
 - `AUTO LOGIN: dang o danh sach nhan vat, cho 3s roi tu chon`.
 - `AUTO LOGIN: tu chon nhan vat "<tên>" (index N)`.
+- `pet an: cho an "<tên>" V=... mau=...` — vừa cho pet ăn 1 món.
+- `pet an: khong co do phu hop (muc N)` — không tìm thấy món hợp màu đang chọn.
 - `goback: da ve toi diem farm...` — xong.
 
 Nếu thấy `GO_MAP: map A khong co cong sang map B`, nghĩa là tên cửa (`fo.v`)
@@ -193,6 +208,7 @@ Xem log ngay lúc chết:
 - [x] Tự đánh + dùng toàn bộ skill khi đứng yên (`HsoCombat`, toggle `Tu danh`).
 - [x] Bấm menu + Ok tự mở lại menu Tự động.
 - [x] Tự đăng nhập lại khi bị văng (12s/lần, menu `Auto login`).
+- [x] Tự cho pet ăn đồ theo màu (`HsoFeed`, menu `Pet ăn`).
 - [ ] HEAL (dùng thuốc khi HP thấp).
 
 ## Lệnh build
