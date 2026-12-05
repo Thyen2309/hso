@@ -44,10 +44,13 @@ Hook (ASM, `tools/src/Inject.java`, idempotent):
 | Dùng skill | `cy.g.a(slot, true)` |
 | Hành trang | `ax.ai` (vector `ax`) |
 | Túi pet | `ax.ak` (vector `ax`) |
+| Pet đang dùng | `ax.ah` (Hashtable `o`, value `ax` u==9) |
 | Pet (thú) | vật phẩm `ax.u == 9` |
-| Màu đồ | `ax.U` (1 xanh, 2 vàng, 3 tím, 4 cam; >=20 = nâng cấp) |
+| Trang bị trong hành trang | `ax.u == 3`, `ax.ab < 12` (ab 14 = mề đay, loại) |
+| Màu trang bị | `ax.U` (1 xanh, 2 vàng, 3 tím, 4 cam; >=20 = nâng cấp) |
+| Cường hóa | `ax.p` (+) — pet chỉ ăn `p <= 5` |
 | Cho pet ăn | `gr.a().a((short)pet.V, (short)item.V, (byte)item.u, src)` (cmd 45) |
-| `src` khi cho ăn | `dz.aM`: 0 = pet ở túi pet, 1 = pet ở hành trang |
+| `src` khi cho ăn | 0 = pet ở túi pet / hành trang, 1 = pet đang dùng (`ax.ah`) |
 
 Lưu ý: map id **0** (Ngôi Làng Nhỏ) là map thật. Adapter nhận biết loading bằng
 `er.u.o <= 0 || er.u.p <= 0`, không dùng `mapId <= 0`.
@@ -68,6 +71,10 @@ Lưu ý: map id **0** (Ngôi Làng Nhỏ) là map thật. Adapter nhận biết 
    - Tại mỗi map, tìm đúng cửa chuyển bằng tên cửa (`fo.v`) so với `fr.hK`,
      hoặc dùng toạ độ cửa đã học trước đó.
    - Dùng A* của game (`er.e.a(...)`) để đi tới cửa.
+   - **Map rộng / cửa ở xa**: `moveTo` thử A* full trước; nếu thất bại thì
+     chia thành từng đoạn `PATH_STEP_PX` (mặc định 8 ô = 192px, thử thêm các
+     hướng lệch), đi hết đoạn mod gọi lại. Nếu vẫn bí thì **BFS fallback**
+     trên toàn bộ collision `er.u.E` của map (4 hướng, cắt 100 bước).
    - Khi qua cửa, server đổi map → mod ghi lại cạnh `map cũ → map mới`
      kèm toạ độ cửa, lưu vào RMS.
 6. **Về đúng khu đã lưu**: khi đã tới đúng map farm nhưng khu (`ge.L`) khác khu đã lưu,
@@ -94,6 +101,11 @@ Client có sẵn dữ liệu bản đồ thế giới:
 đánh dấu `BAD` khi không tìm thấy cửa tương ứng; cạnh đi thật sẽ được **học** và
 ưu tiên dùng lại.
 
+**Dữ liệu map có sẵn:** tên toàn bộ map `fr.hK[0..91]` + toạ độ trên bản đồ thế giới
+`dg.C/D[]` + ảnh `x1/wm.png`. GoMap dùng dữ liệu này, không cần dò thủ công từng map.
+Map nào chưa có cạnh trong đồ thị sẽ báo `khong co duong`; đi tay qua cửa 1 lần là
+mod tự học cạnh và lưu RMS `hso_graph`.
+
 ### Lưu cạnh đã học
 
 Dùng `RecordStore` tên `hso_graph` (RMS của emulator). Mỗi bản ghi:
@@ -102,7 +114,11 @@ Nếu emulator không hỗ trợ RMS, mod vẫn chạy với đồ thị mặc �
 
 ## Menu trong game
 
-Menu **Tự động** (nút A) có thêm:
+Trong game, góc **trên-phải HUD** có nút **`dt`** (`HsoOverlay`) — bấm để mở
+**menu mod HSO**. Menu "Tự động" (nút A) của game không còn item mod nữa,
+tránh lẫn Auto của game với mod.
+
+Menu mod gồm:
 - `Goback: Bật/Tắt` — bật/tắt mod. Bật là tự nhớ điểm hiện tại (map + toạ độ + khu)
   và hồi sinh/quay về điểm đó khi chết.
 - `Lưu điểm: Bật/Tắt` — bật thì **khoá** điểm hiện tại (map + toạ độ + khu);
@@ -112,15 +128,25 @@ Menu **Tự động** (nút A) có thêm:
   Chỉ chạy khi `Goback` đang bật.
 - `Auto login: Bật/Tắt` (mặc định **Bật**) — tự đăng nhập lại khi bị văng server,
   mỗi lần cách nhau **12s**.
-- `Pet ăn: Tắt/Xanh/Vàng/Tím/Cam` — tự cho pet ăn đồ trong **hành trang** (`ax.ai`),
-  lọc theo màu (`ax.U`: 1 xanh, 2 vàng, 3 tím, 4 cam). Pet tìm trong túi pet (`ax.ak`,
-  `ax.u == 9`) hoặc pet vừa mở. Lệnh: `gr.a().a(pet.V, item.V, item.u, src)`.
+- `Pet ăn: Tắt/Xanh/Vàng/Tím/Cam` — tự cho pet ăn **trang bị** trong hành trang
+  (`ax.ai`, `ax.u == 3`, `ax.ab < 12`), lọc theo màu `ax.U` (1 xanh, 2 vàng,
+  3 tím, 4 cam). Chỉ ăn đồ cường hóa `ax.p <= 5`; bỏ qua đồ khóa `ax.K` và
+  mề đay (`ab == 14`).
+  Pet tìm theo thứ tự: túi pet `ax.ak` (src=0), pet đang dùng `ax.ah` (src=1),
+  pet vừa mở `dz.aL` (src=`dz.aM`), rồi hành trang `ax.ai` (src=0).
+  Lệnh: `gr.a().a(pet.V, item.V, item.u, src)`.
   Lọc **"từ màu đó trở xuống"**: Xanh = chỉ xanh; Vàng = xanh+vàng;
-  Tím = xanh+vàng+tím; Cam = tất cả (kể cả đồ thường). Bấm để xoay vòng.
+  Tím = xanh+vàng+tím; Cam = tất cả trang bị. Bấm để xoay vòng.
   Chạy độc lập với Goback (chỉ cần bật mục này).
+- `GoMap` — mở danh sách map (12 map/trang). Bấm tên map → tự đi bộ tới map
+  ngắn nhất theo đồ thị map (`HsoMapGraph.nextHop`). Chạy độc lập Goback.
+  Tới nơi: nếu Goback bật và chưa khoá điểm thì lấy vị trí mới làm điểm farm;
+  nếu đang khoá điểm cũ thì tạm dừng Goback để không quay lại.
 - `Xem log HSO` — xem log gần đây.
-- Sau khi bấm một mục rồi bấm **Ok**, menu **tự mở lại** (`cy.b().q()`), không phải
-  mở lại từ đầu.
+- Sau khi bấm một mục rồi bấm **Ok**, menu mod **tự mở lại** (`HsoMenu.show()`),
+  không phải bấm nút `dt` lại.
+- Nút `dt` và touch được hook ở `com.silverknight.a.pointerPressed/Released/Dragged`
+  → `HsoOverlay.touchDown/touchUp/touchDrag`.
 
 Bật Auto của game **không** còn tự chạy mod; phải bật `Goback`.
 
@@ -212,6 +238,7 @@ Xem log ngay lúc chết:
 - [x] Bấm menu + Ok tự mở lại menu Tự động.
 - [x] Tự đăng nhập lại khi bị văng (12s/lần, menu `Auto login`).
 - [x] Tự cho pet ăn đồ theo màu (`HsoFeed`, menu `Pet ăn`).
+- [x] GoMap: chọn map trong menu, tự tìm đường đi bộ tới map đó.
 - [ ] HEAL (dùng thuốc khi HP thấp).
 
 ## Lệnh build
@@ -227,3 +254,12 @@ Mỗi lần build xong sẽ tự cập nhật **1 file phát hành duy nhất**:
 Chơi: mở `KnightOnline_v404.jar` (hoặc `release\KnightOnline_v404.jar`) bằng
 HERO Emulator V2 hoặc FreeJ2ME.
 Log mod có tiền tố `HSO` (console của emulator).
+
+## Backup
+
+Snapshot mới nhất: `backup\snapshot_20261205_070503\`
+(gồm source mod, tools source/stub, build.ps1, docs, jar gốc và jar release).
+Khôi phục: copy `backup\snapshot_...\mod\*.java` đè `src\mod\`, rồi build lại.
+
+Hướng dẫn chuyển máy: xem `README.md`. Chỉ chuyển `release\KnightOnline_v404.jar`.
+

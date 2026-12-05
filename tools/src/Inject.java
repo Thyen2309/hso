@@ -1,6 +1,7 @@
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
@@ -55,6 +56,7 @@ public class Inject {
                 if (GAME_CANVAS.equals(e.getName())) {
                     data = patchTick(data);
                     data = patchPaint(data);
+                    data = patchTouch(data);
                     System.out.println("patched " + e.getName());
                 } else if ("cy.class".equals(e.getName())) {
                     data = patchMenu(data);
@@ -146,6 +148,48 @@ public class Inject {
                             super.visitMethodInsn(Opcodes.INVOKESTATIC, "HsoOverlay", "paint", PAINT_DESC, false);
                         }
                         super.visitInsn(op);
+                    }
+                };
+            }
+        };
+        cr.accept(cv, 0);
+        return cw.toByteArray();
+    }
+
+    // ---------- 1c. hook touch cho nut "dt" ----------
+
+    private static byte[] patchTouch(byte[] data) {
+        String[] methods = {"pointerPressed", "pointerReleased", "pointerDragged"};
+        String[] hooks = {"touchDown", "touchUp", "touchDrag"};
+        for (int i = 0; i < methods.length; ++i) {
+            if (hasCall(data, methods[i], "(II)V", "HsoOverlay", hooks[i], "(II)Z")) {
+                continue;
+            }
+            data = insertTouch(data, methods[i], hooks[i]);
+            System.out.println("  touch hook " + methods[i] + " -> " + hooks[i]);
+        }
+        return data;
+    }
+
+    private static byte[] insertTouch(byte[] data, final String method, final String hook) {
+        ClassReader cr = new ClassReader(data);
+        ClassWriter cw = new ClassWriter(cr, ClassWriter.COMPUTE_MAXS);
+        ClassVisitor cv = new ClassVisitor(Opcodes.ASM9, cw) {
+            public MethodVisitor visitMethod(int access, String name, String desc, String sig, String[] ex) {
+                MethodVisitor mv = super.visitMethod(access, name, desc, sig, ex);
+                if (!method.equals(name) || !"(II)V".equals(desc)) {
+                    return mv;
+                }
+                return new MethodVisitor(Opcodes.ASM9, mv) {
+                    public void visitCode() {
+                        super.visitCode();
+                        Label skip = new Label();
+                        super.visitVarInsn(Opcodes.ILOAD, 1);
+                        super.visitVarInsn(Opcodes.ILOAD, 2);
+                        super.visitMethodInsn(Opcodes.INVOKESTATIC, "HsoOverlay", hook, "(II)Z", false);
+                        super.visitJumpInsn(Opcodes.IFEQ, skip);
+                        super.visitInsn(Opcodes.RETURN);
+                        super.visitLabel(skip);
                     }
                 };
             }

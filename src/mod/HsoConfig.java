@@ -29,6 +29,10 @@ public final class HsoConfig {
     public static final boolean ALLOW_INPLACE_REVIVE = true;
     public static final int REVIVE_FIRST_WAIT_MS = 1500;
 
+    /** Map rong: A* chi di tung doan ngan de khong bi ket vi duong qua dai. */
+    public static final int PATH_STEP_PX = 8 * 24;
+    public static final int PATH_MAX_LEN = 126;
+
     /** Tu dong dang nhap lai khi bi vang: moi lan cach nhau 12s. */
     public static final long AUTO_LOGIN_DELAY_MS = 12000L;
     /** Sau khi login, doi 3s o danh sach nhan vat roi tu chon nhan vat. */

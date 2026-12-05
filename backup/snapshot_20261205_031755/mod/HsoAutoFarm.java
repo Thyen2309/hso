@@ -1,0 +1,701 @@
+/*
+ * Decompiled with CFR 0.152.
+ */
+public final class HsoAutoFarm {
+    private static final HsoAdapter ADAPTER = new HsoAdapter();
+    public static boolean manualOn;
+    /** Nut "Luu diem: Bat/Tat": bat = co diem quay ve (map+vi tri+khu). */
+    public static boolean spotEnabled;
+    /** Tu danh + dung tat ca skill khi dung yen o bai farm (mac dinh TAT, bam menu de bat). */
+    public static boolean combatOn;
+    /** Pet an do theo mau: 0 tat, 1 xanh, 2 vang, 3 tim, 4 cam. */
+    public static int petFeedState;
+    static HsoSpot spot;
+    private static boolean spotManual;
+    private static boolean started;
+    private static boolean wasLoading;
+    private static boolean selfTested;
+    private static int lastAction;
+    private static long lastTick;
+    private static long lastLog;
+    private static long lastMoveAt;
+    private static int moveFails;
+    private static int lastMapId;
+    private static int lastX;
+    private static int lastY;
+    private static int lastAliveMap;
+    private static int lastAliveX;
+    private static int lastAliveY;
+    private static int lastAliveChannel;
+    private static boolean lastDead;
+    private static int lastPortalCount;
+    private static int[] lastPortalX;
+    private static int[] lastPortalY;
+    static boolean gobackActive;
+    /** Vi tri "bang khu" (bien bao "khu") de ve ESP + di toi bam. */
+    static boolean zoneBoardValid;
+    static int zoneBoardX;
+    static int zoneBoardY;
+    private static long deadSince;
+    private static long lastReviveAt;
+    private static int reviveTries;
+    private static int pendingDest;
+    private static int pendingPx;
+    private static int pendingPy;
+    private static long pendingSince;
+    private static long lastPortalMove;
+    private static long lastPortalLog;
+    private static long lastNoRouteLog;
+    private static long lastNotice;
+    private static long lastZoneAt;
+    private static long lastZoneDirect;
+    private static long needZoneSince;
+    private static int zoneTalkTries;
+    private static boolean zoneSwitching;
+    private static long zoneSwitchAt;
+    private static int zoneSwitchFrom;
+    private static long deathWindowStart;
+    private static int deathCount;
+    private static boolean autoWasOn;
+
+    private HsoAutoFarm() {
+    }
+
+    public static void setManual(boolean bl2) {
+        manualOn = bl2;
+        HsoLog.i(bl2 ? "manual ON (menu)" : "manual OFF (menu)");
+        if (!bl2) {
+            started = false;
+            gobackActive = false;
+            pendingDest = -1;
+            ADAPTER.stopMoving();
+        } else if (!spotEnabled) {
+            // Goback bat va chua khoa diem -> se tu luu lai diem hien tai.
+            spot = null;
+            spotManual = false;
+        }
+    }
+
+    /** Goi sau khi auto-login gui lai goi tin dang nhap: bo state cu de tranh di loan. */
+    public static void onReconnected() {
+        started = false;
+        lastMapId = -1;
+        lastPortalCount = 0;
+        pendingDest = -1;
+        deadSince = 0L;
+        reviveTries = 0;
+        gobackActive = manualOn && spot != null;
+        HsoCombat.reset();
+        HsoLog.i("AUTO LOGIN: reset state mod, se tiep tuc sau khi vao game");
+    }
+
+    /** Nut "Luu diem: Bat/Tat": bat = luu map + vi tri + KHU + bat quay ve; tat = bo diem. */
+    public static void toggleSpot() {
+        if (spotEnabled) {
+            spotEnabled = false;
+            spot = null;
+            spotManual = false;
+            gobackActive = false;
+            pendingDest = -1;
+            ADAPTER.stopMoving();
+            HsoLog.i("LUU DIEM: TAT (bo diem da luu)");
+            ADAPTER.say("Luu diem: Tat");
+            return;
+        }
+        HsoState hsoState = ADAPTER.readState();
+        if (hsoState.loading) {
+            HsoLog.i("luu diem: game chua san sang");
+            ADAPTER.say("Chua san sang");
+            return;
+        }
+        spot = new HsoSpot(hsoState.mapId, hsoState.x, hsoState.y, hsoState.channel);
+        spotManual = true;
+        spotEnabled = true;
+        gobackActive = false;
+        pendingDest = -1;
+        HsoLog.i("LUU DIEM: BAT map=" + hsoState.mapId + " (" + HsoMapGraph.name(hsoState.mapId)
+                + ") pos=(" + hsoState.x + "," + hsoState.y + ") khu=" + hsoState.channel);
+        ADAPTER.say("Luu diem: Bat");
+    }
+
+    public static void tick() {
+        long l2 = System.currentTimeMillis();
+        if (l2 - lastTick < 150L) {
+            return;
+        }
+        lastTick = l2;
+        try {
+            int n2;
+            // Auto login: dang offline / dang dang nhap lai thi khong xu ly
+            // goback/combat tren du lieu cu.
+            if (HsoReconnect.tick(l2)) {
+                return;
+            }
+            HsoMapGraph.ensureLoaded();
+            HsoState hsoState = ADAPTER.readState();
+            if (!selfTested) {
+                selfTested = true;
+                try {
+                    HsoMenu.selfTest();
+                }
+                catch (Throwable throwable) {
+                    HsoLog.e("menu selfTest: " + throwable);
+                }
+            }
+            if (hsoState.loading) {
+                if (!wasLoading) {
+                    HsoLog.i("waiting for game state (login/loading)");
+                }
+                wasLoading = true;
+                return;
+            }
+            if (wasLoading) {
+                HsoLog.i("game state ready | " + hsoState);
+                wasLoading = false;
+            }
+            HsoMenu.tick(l2);
+            if (!hsoState.isDead) {
+                HsoFeed.tick(l2);
+            }
+            HsoAutoFarm.onMapChanged(hsoState, l2);
+            HsoAutoFarm.learnLiveEdges(hsoState);
+            HsoAutoFarm.snapshot(hsoState);
+            // Chi chay khi Goback duoc bat (khong chay ke theo Auto cua game nua).
+            boolean bl2 = manualOn;
+            if (bl2 && !started && !hsoState.isDead) {
+                started = true;
+                moveFails = 0;
+                pendingDest = -1;
+                lastReviveAt = 0L;
+                reviveTries = 0;
+                HsoLog.i("START (goback) spot=" + (spot == null ? "-" : (spot.mapId + " (" + HsoMapGraph.name(spot.mapId) + ") (" + spot.x + "," + spot.y + ") khu=" + spot.channel)));
+            } else if (!bl2 && started && !hsoState.isDead && !gobackActive) {
+                started = false;
+                gobackActive = false;
+                pendingDest = -1;
+                ADAPTER.stopMoving();
+                HsoLog.i("STOP (goback off, da huy duong di)");
+            }
+            // Goback bat ma chua co diem -> tu luu diem hien tai (map + vi tri + khu).
+            if (bl2 && !hsoState.isDead && spot == null) {
+                spot = new HsoSpot(hsoState.mapId, hsoState.x, hsoState.y, hsoState.channel);
+                spotManual = false;
+                HsoLog.i("GOBACK: tu luu diem hien tai map=" + hsoState.mapId + " (" + HsoMapGraph.name(hsoState.mapId)
+                        + ") pos=(" + hsoState.x + "," + hsoState.y + ") khu=" + hsoState.channel);
+            }
+            if (hsoState.isDead) {
+                HsoAutoFarm.handleDeath(hsoState, l2);
+                return;
+            }
+            if (deadSince != 0L) {
+                HsoLog.i("da hoi sinh | " + hsoState);
+                deadSince = 0L;
+                reviveTries = 0;
+                HsoAutoFarm.resumeAuto();
+            }
+            // Sau khi gui lenh doi khu: chi can khu thuc su thay doi la chap nhan,
+            // tranh lap vo han o bang khu khi gia tri khu khong khop.
+            if (zoneSwitching) {
+                if (hsoState.channel != zoneSwitchFrom) {
+                    zoneSwitching = false;
+                    HsoAutoFarm.spot.channel = hsoState.channel;
+                    HsoLog.i("da doi khu xong (khu hien tai " + hsoState.channel + "), di ve diem farm");
+                } else if (l2 - zoneSwitchAt > 8000L) {
+                    zoneSwitching = false;
+                    HsoLog.e("doi khu khong thay khu thay doi, thu lai");
+                }
+            }
+            // Khu da luu khac khu hien tai -> tim bang "khu" de doi lai khu.
+            boolean needZone = started && spot != null && spot.channel >= 0
+                    && hsoState.mapId == spot.mapId && hsoState.channel != spot.channel;
+            if (needZone) {
+                if (HsoAutoFarm.zoneBoardValid) {
+                    // Dang di toi bang khu -> khong tinh timeout.
+                    needZoneSince = l2;
+                } else if (needZoneSince == 0L) {
+                    needZoneSince = l2;
+                } else if (l2 - needZoneSince > 30000L) {
+                    HsoLog.e("khong tim duoc bang khu sau 30s -> bo qua khu, di ve diem farm");
+                    spot.channel = -1;
+                    needZoneSince = 0L;
+                    HsoAutoFarm.zoneBoardValid = false;
+                }
+                HsoAutoFarm.handleZone(hsoState, l2);
+                return;
+            }
+            needZoneSince = 0L;
+            zoneTalkTries = 0;
+            HsoAutoFarm.zoneBoardValid = false;
+            if ((n2 = HsoBrain.decide(hsoState, spot)) != lastAction) {
+                HsoLog.i("state changed -> " + HsoBrain.name(n2) + " | " + hsoState);
+                lastAction = n2;
+                lastLog = l2;
+            } else if (l2 - lastLog >= 3000L) {
+                HsoLog.i("observe " + HsoBrain.name(n2) + " | " + hsoState + " spot=" + (spot == null ? "-" : HsoAutoFarm.spot.mapId + "(" + HsoAutoFarm.spot.x + "," + HsoAutoFarm.spot.y + ")") + (gobackActive ? " goback" : ""));
+                lastLog = l2;
+            }
+            if (!started || spot == null) {
+                return;
+            }
+            if (gobackActive && hsoState.mapId == HsoAutoFarm.spot.mapId && HsoAdapter.dist(hsoState.x, hsoState.y, HsoAutoFarm.spot.x, HsoAutoFarm.spot.y) <= HsoConfig.ARRIVE_RADIUS_PX) {
+                gobackActive = false;
+                HsoAutoFarm.resumeAuto();
+                HsoLog.i("goback: da ve toi diem farm (" + HsoAutoFarm.spot.x + "," + HsoAutoFarm.spot.y + "), tiep tuc farm");
+            }
+            if (n2 == 2) {
+                HsoAutoFarm.doGoMap(hsoState, l2);
+            } else if (n2 == 3) {
+                HsoAutoFarm.doGoSpot(hsoState, l2);
+            } else if (n2 == 1) {
+                HsoAutoFarm.handleDeath(hsoState, l2);
+            } else if (n2 == 4) {
+                HsoLog.i("TODO HEAL hp=" + hsoState.hp + "/" + hsoState.hpMax);
+            } else if (n2 == 5) {
+                HsoCombat.tick(hsoState, l2);
+            }
+        }
+        catch (Throwable throwable) {
+            HsoLog.e("tick: " + throwable);
+        }
+    }
+
+    private static void onMapChanged(HsoState hsoState, long l2) {
+        int n2;
+        if (lastMapId == -1) {
+            lastMapId = hsoState.mapId;
+            return;
+        }
+        if (lastMapId == hsoState.mapId) {
+            return;
+        }
+        HsoLog.i("MAP " + lastMapId + " (" + HsoMapGraph.name(lastMapId) + ") -> " + hsoState.mapId + " (" + HsoMapGraph.name(hsoState.mapId) + ")" + (pendingDest >= 0 ? " | du kien " + pendingDest : ""));
+        if (manualOn) {
+            // Qua map: hien bong bong tin nhan tren dau thay cho hop thong bao.
+            ADAPTER.say("Qua map: " + HsoMapGraph.name(hsoState.mapId));
+        }
+        if (pendingDest >= 0) {
+            HsoMapGraph.learn(lastMapId, hsoState.mapId, pendingPx, pendingPy);
+            if (hsoState.mapId == pendingDest) {
+                HsoLog.i("goback: qua cong dung map " + hsoState.mapId);
+            } else {
+                HsoLog.i("goback: cong dan sang map " + hsoState.mapId + " (du kien " + pendingDest + ")");
+                HsoMapGraph.markBad(lastMapId, pendingDest);
+            }
+        } else if (!lastDead && (n2 = HsoAutoFarm.nearestLastPortal(lastX, lastY, 64)) >= 0) {
+            HsoMapGraph.learn(lastMapId, hsoState.mapId, lastPortalX[n2], lastPortalY[n2]);
+            HsoLog.i("graph: hoc canh " + lastMapId + " -> " + hsoState.mapId + " qua cong (" + lastPortalX[n2] + "," + lastPortalY[n2] + ")");
+        }
+        pendingDest = -1;
+        if (gobackActive && hsoState.mapId == HsoAutoFarm.spot.mapId) {
+            HsoLog.i("goback: da ve map farm " + hsoState.mapId + ", di toi (" + HsoAutoFarm.spot.x + "," + HsoAutoFarm.spot.y + ")");
+        }
+        lastMapId = hsoState.mapId;
+    }
+
+    private static int nearestLastPortal(int n2, int n3, int n4) {
+        int n5 = -1;
+        int n6 = n4 + 1;
+        for (int i2 = 0; i2 < lastPortalCount; ++i2) {
+            int n7 = HsoAdapter.dist(n2, n3, lastPortalX[i2], lastPortalY[i2]);
+            if (n7 >= n6) continue;
+            n6 = n7;
+            n5 = i2;
+        }
+        return n5;
+    }
+
+    private static void snapshot(HsoState hsoState) {
+        lastX = hsoState.x;
+        lastY = hsoState.y;
+        lastDead = hsoState.isDead;
+        if (!hsoState.isDead) {
+            lastAliveMap = hsoState.mapId;
+            lastAliveX = hsoState.x;
+            lastAliveY = hsoState.y;
+            lastAliveChannel = hsoState.channel;
+            autoWasOn = hsoState.autoOn;
+        }
+        lastPortalCount = hsoState.portalCount;
+        for (int i2 = 0; i2 < hsoState.portalCount && i2 < lastPortalX.length; ++i2) {
+            HsoAutoFarm.lastPortalX[i2] = hsoState.portalX[i2];
+            HsoAutoFarm.lastPortalY[i2] = hsoState.portalY[i2];
+        }
+    }
+
+    private static void learnLiveEdges(HsoState hsoState) {
+        int n2;
+        if (hsoState.portalCount == 0) {
+            return;
+        }
+        for (int i2 = 0; i2 < hsoState.portalCount; ++i2) {
+            n2 = HsoMapGraph.idByName(hsoState.portalName[i2]);
+            if (n2 < 0 || n2 == hsoState.mapId) continue;
+            HsoMapGraph.add(hsoState.mapId, n2);
+        }
+        if (System.currentTimeMillis() - lastPortalLog > 10000L) {
+            lastPortalLog = System.currentTimeMillis();
+            StringBuffer stringBuffer = new StringBuffer();
+            for (n2 = 0; n2 < hsoState.portalCount; ++n2) {
+                stringBuffer.append(" [").append(n2).append("](").append(hsoState.portalX[n2]).append(',').append(hsoState.portalY[n2]).append(")=").append(hsoState.portalName[n2]);
+            }
+            HsoLog.i("portals map " + hsoState.mapId + ":" + stringBuffer.toString());
+        }
+    }
+
+    private static void handleDeath(HsoState hsoState, long l2) {
+        if (deadSince == 0L) {
+            deadSince = l2;
+            reviveTries = 0;
+            lastReviveAt = 0L;
+            if (l2 - deathWindowStart > 600000L) {
+                deathWindowStart = l2;
+                deathCount = 0;
+            }
+            HsoLog.i("DEAD lan " + ++deathCount + " tai map " + hsoState.mapId + " (" + HsoMapGraph.name(hsoState.mapId) + ") | hp=" + hsoState.hp + " db=" + hsoState.db + " started=" + started + " manual=" + manualOn + " auto=" + hsoState.autoOn + " spot=" + (spot == null ? "-" : (spot.mapId + "(" + spot.x + "," + spot.y + ") khu=" + spot.channel)));
+            if (deathCount > 5) {
+                HsoLog.e("chet qua 5 lan trong 10 phut -> dung mod");
+                started = false;
+                gobackActive = false;
+                manualOn = false;
+                ADAPTER.stopMoving();
+                return;
+            }
+        }
+        // Chi hoi sinh khi Goback duoc bat, va KHONG tu tao spot (khong tu quay ve diem cu).
+        if (!manualOn) {
+            return;
+        }
+        boolean canGoback = spot != null;
+        // Bong bong tren dau (lap lai moi ~2.5s).
+        if (l2 - lastNotice > 2500L) {
+            lastNotice = l2;
+            ADAPTER.say(canGoback ? "Dang ve lang hoi sinh..." : "Dang hoi sinh tai cho...");
+        }
+        if (l2 - deadSince < 1500L) {
+            return;
+        }
+        if (lastReviveAt != 0L && l2 - lastReviveAt < 5000L) {
+            return;
+        }
+        if (reviveTries >= 4) {
+            if (l2 - lastLog >= 3000L) {
+                HsoLog.e("khong hoi sinh duoc sau " + reviveTries + " lan thu, thu lai");
+                lastLog = l2;
+                reviveTries = 0;
+            }
+            return;
+        }
+        // Co diem da luu -> ve lang roi di bo ve diem; khong co diem -> hoi sinh tai cho.
+        byte by2 = canGoback ? (byte)0 : (byte)1;
+        if (!HsoConfig.ALLOW_VILLAGE_REVIVE) {
+            by2 = 1;
+        }
+        gobackActive = by2 == 0 && canGoback;
+        pendingDest = -1;
+        ADAPTER.stopMoving();
+        try {
+            if (cy.g != null) {
+                if (by2 == 0) {
+                    cy.g.a(3, 0);
+                } else {
+                    cy.g.a(1, 0);
+                }
+            } else {
+                gr.a().c(by2);
+            }
+            lastReviveAt = l2;
+            ++reviveTries;
+            HsoLog.i("REVIVE try=" + reviveTries + " " + (by2 == 0 ? "ve lang (0)" : "hoi sinh tai cho (1)")
+                    + (spot == null ? " | chua co diem" : " | spot map " + spot.mapId + " (" + HsoMapGraph.name(spot.mapId) + ")"));
+            if (by2 == 0) {
+                ADAPTER.say("Dang ve lang hoi sinh...");
+            }
+        }
+        catch (Throwable throwable) {
+            HsoLog.e("revive: " + throwable);
+        }
+    }
+
+    private static void handleZone(HsoState hsoState, long l2) {
+        if (l2 - lastZoneAt < 2500L) {
+            return;
+        }
+        lastZoneAt = l2;
+        if (HsoAutoFarm.spot.channel < 0) {
+            return;
+        }
+
+        // Tim "bang khu": NPC ten chua khu/chuyen..., hoac cong ten "khu".
+        int board = HsoAutoFarm.findZoneBoard(hsoState);
+        int bx = -1;
+        int by = -1;
+        if (board >= 0) {
+            bx = hsoState.npcX[board];
+            by = hsoState.npcY[board];
+        } else {
+            int p = HsoAutoFarm.findZonePortal(hsoState);
+            if (p >= 0) {
+                bx = hsoState.portalX[p];
+                by = hsoState.portalY[p];
+            }
+        }
+
+        if (bx >= 0 && by >= 0) {
+            HsoAutoFarm.zoneBoardValid = true;
+            HsoAutoFarm.zoneBoardX = bx;
+            HsoAutoFarm.zoneBoardY = by;
+            int d = HsoAdapter.dist(hsoState.x, hsoState.y, bx, by);
+            if (d > 40) {
+                // Phai toi gan bang moi doi khu duoc.
+                ADAPTER.moveTo(bx, by);
+                HsoLog.i("di toi bang khu (" + bx + "," + by + ") d=" + d);
+                return;
+            }
+            ADAPTER.stopMoving();
+        } else {
+            HsoAutoFarm.zoneBoardValid = false;
+            if (l2 - lastNoRouteLog > 8000L) {
+                lastNoRouteLog = l2;
+                HsoAutoFarm.logMapObjects(hsoState);
+            }
+        }
+
+        // Da co danh sach khu (server tra ve) -> chon dung khu da luu.
+        if (hsoState.zoneCount > 0) {
+            int idx = HsoAutoFarm.pickZoneIndex(hsoState);
+            if (idx >= 0) {
+                ADAPTER.closeMenu();
+                ADAPTER.switchZone(idx);
+                HsoAutoFarm.zoneBoardValid = false;
+                zoneTalkTries = 0;
+                zoneSwitching = true;
+                zoneSwitchFrom = hsoState.channel;
+                zoneSwitchAt = l2;
+                HsoLog.i("khu " + hsoState.channel + " -> khu da luu " + HsoAutoFarm.spot.channel + " (index " + idx + ")");
+                return;
+            }
+        }
+
+        // Chua co danh sach: bam bang khu (neu la NPC) hoac xin danh sach truc tiep.
+        if (board >= 0) {
+            if (++zoneTalkTries > 6) {
+                HsoLog.e("bam bang khu nhieu lan van khong co danh sach -> bo qua khu");
+                HsoAutoFarm.spot.channel = -1;
+                HsoAutoFarm.zoneBoardValid = false;
+                return;
+            }
+            ADAPTER.talkTo(hsoState.npcId[board], hsoState.npcCq[board]);
+            HsoLog.i("bam bang khu \"" + hsoState.npcName[board] + "\" (da toi gan)");
+        } else if (l2 - lastZoneDirect > 4000L) {
+            lastZoneDirect = l2;
+            ADAPTER.requestZoneList();
+            HsoLog.i("xin danh sach khu / doi khu truc tiep -> " + HsoAutoFarm.spot.channel);
+        }
+    }
+
+    /** Tim NPC "bang khu": ten chua khu/vuc/zone/area hoac "chuyen"/"dich chuyen". */
+    private static int findZoneBoard(HsoState s) {
+        for (int i = 0; i < s.npcCount; ++i) {
+            String n = s.npcName[i];
+            if (n == null) {
+                continue;
+            }
+            String low = n.toLowerCase();
+            if (low.indexOf("khu") >= 0 || low.indexOf("vuc") >= 0
+                    || low.indexOf("zone") >= 0 || low.indexOf("area") >= 0
+                    || low.indexOf("chuy") >= 0 || low.indexOf("dich chuyen") >= 0
+                    || low.indexOf("dichchuyen") >= 0) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /** Tim cong co ten "khu" (mot so map dat bang khu nhu mot cong). */
+    private static int findZonePortal(HsoState s) {
+        for (int i = 0; i < s.portalCount; ++i) {
+            String n = s.portalName[i];
+            if (n == null) {
+                continue;
+            }
+            String low = n.toLowerCase();
+            if (low.indexOf("khu") >= 0 || low.indexOf("chuy") >= 0
+                    || low.indexOf("zone") >= 0 || low.indexOf("area") >= 0) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /** Tim index khu trong danh sach (uu tien khop id ge.F, sau do coi channel la index). */
+    private static int pickZoneIndex(HsoState s) {
+        int target = HsoAutoFarm.spot.channel;
+        for (int i = 0; i < s.zoneCount; ++i) {
+            if (s.zoneIds[i] == target) {
+                return i;
+            }
+        }
+        if (target >= 0 && target < s.zoneCount) {
+            return target;
+        }
+        return -1;
+    }
+
+    /** Log tat ca NPC (cQ, ten, toa do) de nguoi dung chi ra "bang khu" nao. */
+    private static void logMapObjects(HsoState s) {
+        try {
+            StringBuffer sb = new StringBuffer();
+            t all = cy.k;
+            if (all != null) {
+                int n = all.a();
+                for (int i = 0; i < n; ++i) {
+                    Object o = all.a(i);
+                    if (o instanceof bj) {
+                        bj b = (bj)o;
+                        sb.append(" [cq=").append(b.cQ).append("]\"").append(b.cX).append("\"(")
+                                .append(b.bg).append(",").append(b.bh).append(")");
+                    }
+                }
+            }
+            HsoLog.e("chua thay bang khu. objects map " + s.mapId + ":" + sb.toString());
+        } catch (Throwable th) {
+            HsoLog.e("logMapObjects: " + th);
+        }
+    }
+
+    private static void resumeAuto() {
+        try {
+            if (autoWasOn && cm.p < 0) {
+                cm.p = 0;
+                cm.fX = true;
+                HsoLog.i("bat lai Auto cua game");
+            }
+        }
+        catch (Throwable throwable) {
+            HsoLog.e("resumeAuto: " + throwable);
+        }
+    }
+
+    private static void doGoMap(HsoState hsoState, long l2) {
+        boolean bl2;
+        if (hsoState.mapId == HsoAutoFarm.spot.mapId) {
+            gobackActive = true;
+            return;
+        }
+        int n2 = HsoMapGraph.nextHop(hsoState.mapId, HsoAutoFarm.spot.mapId);
+        if (n2 < 0) {
+            // Chua biet duong: neu dang o lang thi thu di vao cong gan nhat de hoc duong,
+            // den map khac thi dung yen cho (tranh di loan).
+            if (hsoState.mapId == 0 && hsoState.portalCount > 0) {
+                if (!hsoState.moving && l2 - lastPortalMove > 1200L) {
+                    lastPortalMove = l2;
+                    pendingDest = -1;
+                    int px = hsoState.portalX[0];
+                    int py = hsoState.portalY[0];
+                    int best = HsoAdapter.dist(hsoState.x, hsoState.y, px, py);
+                    for (int i = 1; i < hsoState.portalCount; ++i) {
+                        int d = HsoAdapter.dist(hsoState.x, hsoState.y, hsoState.portalX[i], hsoState.portalY[i]);
+                        if (d < best) {
+                            best = d;
+                            px = hsoState.portalX[i];
+                            py = hsoState.portalY[i];
+                        }
+                    }
+                    boolean ok = ADAPTER.moveTo(px, py);
+                    if (l2 - lastNoRouteLog > 5000L) {
+                        lastNoRouteLog = l2;
+                        HsoLog.i("GO_MAP: chua biet duong, thu qua cong gan nhat (" + px + "," + py + ") "
+                                + (ok ? "ok" : "khong toi duoc"));
+                        ADAPTER.say("Chua biet duong ve, dang do duong...");
+                    }
+                }
+                return;
+            }
+            if (l2 - lastNoRouteLog > 5000L) {
+                lastNoRouteLog = l2;
+                HsoLog.e("GO_MAP: khong co duong map " + hsoState.mapId + " (" + HsoMapGraph.name(hsoState.mapId) + ") -> " + HsoAutoFarm.spot.mapId + " (" + HsoMapGraph.name(HsoAutoFarm.spot.mapId) + ")");
+            }
+            return;
+        }
+        int[] nArray = HsoAutoFarm.findPortal(hsoState, n2);
+        if (nArray == null) {
+            HsoMapGraph.markBad(hsoState.mapId, n2);
+            if (l2 - lastNoRouteLog > 2000L) {
+                lastNoRouteLog = l2;
+                HsoLog.e("GO_MAP: map " + hsoState.mapId + " khong co cong sang map " + n2 + " (" + HsoMapGraph.name(n2) + ")");
+            }
+            return;
+        }
+        int n3 = nArray[0];
+        int n4 = nArray[1];
+        boolean bl3 = HsoAdapter.dist(hsoState.x, hsoState.y, n3, n4) <= 30;
+        boolean bl4 = bl2 = pendingDest == n2 && l2 - pendingSince > 2500L && l2 - lastPortalMove > 8000L;
+        if (!hsoState.moving && l2 - lastPortalMove > 700L || bl2) {
+            lastPortalMove = l2;
+            pendingDest = n2;
+            pendingPx = n3;
+            pendingPy = n4;
+            pendingSince = l2;
+            boolean bl5 = ADAPTER.moveTo(n3, n4);
+            HsoLog.i("GO_MAP: map " + hsoState.mapId + " -> " + n2 + " (" + HsoMapGraph.name(n2) + ") qua cong (" + n3 + "," + n4 + ")" + (bl3 ? " [dang dung tai cong]" : "") + (bl5 ? "" : " [path=null, thu lai]"));
+        }
+    }
+
+    private static int[] findPortal(HsoState hsoState, int n2) {
+        int n3;
+        int[] nArray = new int[2];
+        if (HsoMapGraph.learnedPortal(hsoState.mapId, n2, nArray) && (n3 = HsoAutoFarm.nearestPortal(hsoState, nArray[0], nArray[1], 64)) >= 0) {
+            return new int[]{hsoState.portalX[n3], hsoState.portalY[n3]};
+        }
+        n3 = -1;
+        int n4 = 0x40000000;
+        for (int i2 = 0; i2 < hsoState.portalCount; ++i2) {
+            int n5;
+            if (!HsoMapGraph.nameMatches(n2, hsoState.portalName[i2]) || (n5 = HsoAdapter.dist(hsoState.x, hsoState.y, hsoState.portalX[i2], hsoState.portalY[i2])) >= n4) continue;
+            n4 = n5;
+            n3 = i2;
+        }
+        if (n3 >= 0) {
+            return new int[]{hsoState.portalX[n3], hsoState.portalY[n3]};
+        }
+        if (hsoState.portalCount == 1) {
+            return new int[]{hsoState.portalX[0], hsoState.portalY[0]};
+        }
+        return null;
+    }
+
+    private static int nearestPortal(HsoState hsoState, int n2, int n3, int n4) {
+        int n5 = -1;
+        int n6 = n4 + 1;
+        for (int i2 = 0; i2 < hsoState.portalCount; ++i2) {
+            int n7 = HsoAdapter.dist(n2, n3, hsoState.portalX[i2], hsoState.portalY[i2]);
+            if (n7 >= n6) continue;
+            n6 = n7;
+            n5 = i2;
+        }
+        return n5;
+    }
+
+    private static void doGoSpot(HsoState hsoState, long l2) {
+        if (!hsoState.moving && l2 - lastMoveAt > 800L) {
+            lastMoveAt = l2;
+            if (ADAPTER.moveTo(HsoAutoFarm.spot.x, HsoAutoFarm.spot.y)) {
+                moveFails = 0;
+            } else if (++moveFails >= 3) {
+                moveFails = 0;
+                lastMoveAt = l2 + 5000L;
+                HsoLog.e("GO_SPOT: khong tim duoc duong, thu lai sau 5s");
+            }
+        }
+    }
+
+    static {
+        lastAction = -1;
+        lastMapId = -1;
+        lastAliveMap = -1;
+        lastPortalX = new int[16];
+        lastPortalY = new int[16];
+        pendingDest = -1;
+    }
+}
+

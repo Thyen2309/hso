@@ -10,6 +10,10 @@ public final class HsoAutoFarm {
     public static boolean combatOn;
     /** Pet an do theo mau: 0 tat, 1 xanh, 2 vang, 3 tim, 4 cam. */
     public static int petFeedState;
+    /** GoMap: map dich duoc chon trong menu (>=0 = dang di). */
+    static int goMapTarget = -1;
+    /** Sau khi toi GoMap: tam dung Goback de khong quay lai farm cu. */
+    static boolean goMapHold;
     static HsoSpot spot;
     private static boolean spotManual;
     private static boolean started;
@@ -63,6 +67,7 @@ public final class HsoAutoFarm {
 
     public static void setManual(boolean bl2) {
         manualOn = bl2;
+        goMapHold = false;
         HsoLog.i(bl2 ? "manual ON (menu)" : "manual OFF (menu)");
         if (!bl2) {
             started = false;
@@ -89,6 +94,57 @@ public final class HsoAutoFarm {
         HsoLog.i("AUTO LOGIN: reset state mod, se tiep tuc sau khi vao game");
     }
 
+    /** Chon map dich tu menu GoMap; bat dau di bo bang do thi map. */
+    public static void setGoMapTarget(int mapId) {
+        try {
+            if (mapId < 0 || mapId >= HsoMapGraph.N) {
+                HsoLog.e("GOMAP: map id khong hop le " + mapId);
+                return;
+            }
+            String name = HsoMapGraph.name(mapId);
+            if (name == null || name.length() == 0) {
+                HsoLog.e("GOMAP: map " + mapId + " khong co ten");
+                return;
+            }
+            HsoState s = ADAPTER.readState();
+            if (!s.loading && s.mapId == mapId) {
+                HsoLog.i("GOMAP: dang o map " + mapId + " (" + name + ")");
+                ADAPTER.say("Dang o: " + name);
+                return;
+            }
+            goMapTarget = mapId;
+            goMapHold = false;
+            pendingDest = -1;
+            lastPortalMove = 0L;
+            HsoLog.i("GOMAP: chon map " + mapId + " (" + name + ")");
+            ADAPTER.say("GoMap: " + name);
+        } catch (Throwable t) {
+            HsoLog.e("GOMAP: " + t);
+        }
+    }
+
+    /** Da toi map GoMap: dung lai; neu Goback dang bat thi tiep tuc farm tai day. */
+    private static void arriveGoMap(HsoState s) {
+        String name = HsoMapGraph.name(s.mapId);
+        HsoLog.i("GOMAP: da toi map " + s.mapId + " (" + name + ")");
+        ADAPTER.stopMoving();
+        ADAPTER.say("Da toi: " + name);
+        goMapTarget = -1;
+        if (manualOn && !spotEnabled) {
+            // Goback dang bat, chua khoa diem: coi day la bai farm moi.
+            spot = new HsoSpot(s.mapId, s.x, s.y, s.channel);
+            spotManual = false;
+            goMapHold = false;
+            HsoLog.i("GOMAP: cap nhat diem farm moi tai map " + s.mapId);
+        } else {
+            goMapHold = true;
+            HsoLog.i("GOMAP: tam dung Goback (bam Goback/Luu diem de tiep tuc)");
+            if (manualOn) {
+                ADAPTER.say("Da toi map. Bam Goback de tiep tuc");
+            }
+        }
+    }
+
     /** Nut "Luu diem: Bat/Tat": bat = luu map + vi tri + KHU + bat quay ve; tat = bo diem. */
     public static void toggleSpot() {
         if (spotEnabled) {
@@ -111,6 +167,8 @@ public final class HsoAutoFarm {
         spot = new HsoSpot(hsoState.mapId, hsoState.x, hsoState.y, hsoState.channel);
         spotManual = true;
         spotEnabled = true;
+        goMapTarget = -1;
+        goMapHold = false;
         gobackActive = false;
         pendingDest = -1;
         HsoLog.i("LUU DIEM: BAT map=" + hsoState.mapId + " (" + HsoMapGraph.name(hsoState.mapId)
@@ -193,6 +251,18 @@ public final class HsoAutoFarm {
                 reviveTries = 0;
                 HsoAutoFarm.resumeAuto();
             }
+            // GoMap: uu tien di toi map duoc chon, doc lap voi Goback.
+            if (goMapTarget >= 0) {
+                if (hsoState.mapId == goMapTarget) {
+                    HsoAutoFarm.arriveGoMap(hsoState);
+                } else {
+                    HsoAutoFarm.doGoTo(hsoState, l2, goMapTarget);
+                }
+                return;
+            }
+            if (goMapHold) {
+                return;
+            }
             // Sau khi gui lenh doi khu: chi can khu thuc su thay doi la chap nhan,
             // tranh lap vo han o bang khu khi gia tri khu khong khop.
             if (zoneSwitching) {
@@ -243,7 +313,7 @@ public final class HsoAutoFarm {
                 HsoLog.i("goback: da ve toi diem farm (" + HsoAutoFarm.spot.x + "," + HsoAutoFarm.spot.y + "), tiep tuc farm");
             }
             if (n2 == 2) {
-                HsoAutoFarm.doGoMap(hsoState, l2);
+                HsoAutoFarm.doGoTo(hsoState, l2, HsoAutoFarm.spot.mapId);
             } else if (n2 == 3) {
                 HsoAutoFarm.doGoSpot(hsoState, l2);
             } else if (n2 == 1) {
@@ -576,13 +646,13 @@ public final class HsoAutoFarm {
         }
     }
 
-    private static void doGoMap(HsoState hsoState, long l2) {
+    private static void doGoTo(HsoState hsoState, long l2, int targetMap) {
         boolean bl2;
-        if (hsoState.mapId == HsoAutoFarm.spot.mapId) {
+        if (hsoState.mapId == targetMap) {
             gobackActive = true;
             return;
         }
-        int n2 = HsoMapGraph.nextHop(hsoState.mapId, HsoAutoFarm.spot.mapId);
+        int n2 = HsoMapGraph.nextHop(hsoState.mapId, targetMap);
         if (n2 < 0) {
             // Chua biet duong: neu dang o lang thi thu di vao cong gan nhat de hoc duong,
             // den map khac thi dung yen cho (tranh di loan).
@@ -606,14 +676,14 @@ public final class HsoAutoFarm {
                         lastNoRouteLog = l2;
                         HsoLog.i("GO_MAP: chua biet duong, thu qua cong gan nhat (" + px + "," + py + ") "
                                 + (ok ? "ok" : "khong toi duoc"));
-                        ADAPTER.say("Chua biet duong ve, dang do duong...");
+                        ADAPTER.say("Chua biet duong, dang do duong...");
                     }
                 }
                 return;
             }
             if (l2 - lastNoRouteLog > 5000L) {
                 lastNoRouteLog = l2;
-                HsoLog.e("GO_MAP: khong co duong map " + hsoState.mapId + " (" + HsoMapGraph.name(hsoState.mapId) + ") -> " + HsoAutoFarm.spot.mapId + " (" + HsoMapGraph.name(HsoAutoFarm.spot.mapId) + ")");
+                HsoLog.e("GO_MAP: khong co duong map " + hsoState.mapId + " (" + HsoMapGraph.name(hsoState.mapId) + ") -> " + targetMap + " (" + HsoMapGraph.name(targetMap) + ")");
             }
             return;
         }

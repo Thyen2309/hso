@@ -5,8 +5,8 @@
 
 ## 0. Vị trí & môi trường
 
-- Thư mục dự án: `C:\Users\PC\Desktop\mod\New folder\hso`
-  (bản gốc trước đây từng nằm ở `E:\hso`; `build.ps1` giờ tự lấy thư mục chứa script nên chạy ở đâu cũng được).
+- Thư mục dự án hiện tại: `D:\hso`
+  (trước đây từng nằm ở `E:\hso` / `C:\Users\PC\...`; `build.ps1` tự lấy thư mục chứa script).
 - JDK: `tools\jdk8\jdk8u514-b01\bin` (Java 8, compile `-source 1.4 -target 1.4`).
 - ASM: `tools\asm.jar`; injector: `tools\src\Inject.java`.
 - Game: `KnightOnline_v404.jar` (bị patch trực tiếp). Bản phát hành copy ở `dist\KnightOnline_mod.jar`.
@@ -109,17 +109,20 @@ Build sẽ: compile stub → compile `src\mod\*.java` → compile injector → c
 9. **Auto login** (user làm): `HsoReconnect.java`, menu `Auto login` (id 81).
    - Tự đăng nhập lại khi mất kết nối (12s/lần), dùng tài khoản lưu RMS `user_pass`.
 
-10. **Auto cho pet ăn theo màu** (mới nhất): `HsoFeed.java`, menu `Pet ăn` (id 82).
-   - Pet = vật phẩm `ax.u == 9`, tìm trong túi pet `ax.ak` (src=0) hoặc `dz.aL`
-     (pet vừa mở) hoặc hành trang `ax.ai` (src=1).
-   - Đồ cho ăn = vật phẩm trong **hành trang** `ax.ai` (bỏ qua `u==9`, đồ đang mặc/khóa `f()`).
+10. **Auto cho pet ăn theo màu** (đã sửa lọc trang bị): `HsoFeed.java`, menu `Pet ăn` (id 82).
+   - Pet = vật phẩm `ax.u == 9`, tìm theo thứ tự:
+     `ax.ak` túi pet (src=0) → `ax.ah` pet đang dùng (Hashtable, src=1) →
+     `dz.aL` pet vừa mở (src=`dz.aM`) → `ax.ai` hành trang (src=0).
+   - Đồ cho ăn = **trang bị** trong hành trang `ax.ai`:
+     `ax.u == 3` và `ax.ab < 12` (giống bộ lọc trang bị của game; `ab==14` = mề đay → loại).
+   - Chỉ ăn đồ cường hóa `ax.p <= 5` (theo hướng dẫn pet HSO); bỏ qua `ax.K` (khóa).
    - Màu món = `ax.U` (1 xanh, 2 vàng, 3 tím, 4 cam; >=20 là nâng cấp).
-   - Lọc **"từ màu đó trở xuống"**: xanh=chỉ xanh; vàng=1..2; tím=1..3; cam=tất cả.
+   - Lọc **"từ màu đó trở xuống"**: xanh=chỉ xanh; vàng=1..2; tím=1..3; cam=tất cả trang bị.
    - Lệnh đúng như dialog "Cho ăn" của game (cmd 45):
      `gr.a().a((short)pet.V, (short)item.V, (byte)item.u, src)`.
    - Xoay vòng menu: Tắt→Xanh→Vàng→Tím→Cam→Tắt. Chạy độc lập Goback (chỉ cần bật mục này).
    - Chống spam: sau khi cho ăn 1 món, bỏ qua món đó 5s cho server cập nhật hành trang.
-   - Log chẩn đoán khi không ăn: `pet an: khong co do phu hop (muc N) pet=.. items=[u=..,mau=..,ab=..]"tên"...`
+   - Log chẩn đoán khi không ăn: `pet an: khong co trang bi phu hop (muc N) pet=.. items=[u=..,mau=..,U=..,p=..,ab=..,K=..]"tên"...`
 
 9. **Thêm Auto login lại khi bị văng (mới nhất, đã bổ sung login screen)**
    - `HsoReconnect.java`, gọi ở đầu `HsoAutoFarm.tick`.
@@ -153,35 +156,76 @@ Build sẽ: compile stub → compile `src\mod\*.java` → compile injector → c
 - `HsoBrain.java` — quyết định; bán kính 40px khi goback.
 - `HsoMapGraph.java` — đồ thị map + RMS `hso_graph`.
 - `HsoConfig.java` — hằng số (FARM_RADIUS_PX=144, ARRIVE_RADIUS_PX=40, ...).
-- `HsoAutoFarm.java` — vòng lặp chính, goback, đổi khu, gọi combat/menu; điểm vào `tick()`.
+- `HsoAutoFarm.java` — vòng lặp chính, goback, GoMap, đổi khu, gọi combat/menu; điểm vào `tick()`.
 - `HsoCombat.java` — tự đánh/skill.
 - `HsoFeed.java` — tự cho pet ăn đồ theo màu (menu `Pet ăn`).
-- `HsoOverlay.java` — ESP path + điểm farm + mũi tên/khung tới bảng khu.
-- `HsoMenu.java` — 6 mục menu + tự mở lại.
+- `HsoOverlay.java` — nút `dt` trên HUD + touch + ESP path/điểm farm/bảng khu.
+- `HsoMenu.java` — menu mod riêng (6 mục), mở bằng nút `dt`, tự mở lại.
 - `HsoReconnect.java` — tự đăng nhập lại khi mất kết nối (12s/lần).
 - `HsoLog.java` — log `[HSO]`, xem trong game.
+
+11. **Goback không kẹt map rộng** (mới nhất, sau pet):
+   - `HsoAdapter.moveTo` không còn chỉ gọi A* 1 lần tới cửa xa.
+   - Thứ tự: A* full (`PATH_MAX_LEN=126`) → nếu fail thì chia đoạn
+     `PATH_STEP_PX=8*24` (thử 100/75/50/33/25% và các góc ±0.55/±1.0 rad)
+     → nếu vẫn fail thì **BFS fallback** trên toàn bộ collision `er.u.E`
+     (4 hướng, cắt path 100 bước, cho phép bước cuối vào ô cửa).
+   - Nhân vật đi từng đoạn; hết đoạn mod gọi lại `moveTo`, nên map rộng
+     không còn đứng yên. Log: `moveTo chunk ...` / `moveTo BFS ...`.
+
+12. **Nút `dt` trên HUD + menu mod riêng** (mới nhất):
+   - `HsoOverlay` vẽ nút `dt` ở góc trên-phải game (chỉ khi `er.b == er.e`),
+     đồng thời vẽ ESP như cũ.
+   - Injector thêm touch hook vào `com/silverknight/a`:
+     `pointerPressed → HsoOverlay.touchDown`, `pointerReleased → touchUp`,
+     `pointerDragged → touchDrag`. Bấm `dt` mở `HsoMenu.show()`.
+   - `HsoMenu` không còn chèn item vào menu Auto của game (`add` = no-op).
+     `HsoMenu.show()` mở menu riêng title `HSO Mod` bằng `er.t.a(...)`.
+   - Sau khi bấm item + Ok, `HsoMenu.tick` mở lại menu mod (không gọi `cy.b().q()`).
+   - Menu game Auto (nút A) giờ sạch, chỉ còn chức năng của game.
+
+13. **GoMap — chọn map để tự đi bộ tới** (mới nhất):
+   - Menu mod thêm `GoMap` (id 83). Bấm vào mở danh sách map 12 map/trang
+     (`HsoMenu.showMapList`, item id `300+mapId`), có `Trang truoc/sau`, `Dong`.
+   - `HsoAutoFarm.setGoMapTarget(mapId)`; tick ưu tiên GoMap trước Goback/zone.
+   - Dùng `HsoMapGraph.nextHop` (BFS đồ thị map) + `doGoTo` (A* + chia đoạn + BFS
+     fallback của `HsoAdapter.moveTo`); qua cửa tự học cạnh, lưu RMS.
+   - Tới map: nếu Goback bật và chưa khoá điểm → lấy vị trí mới làm farm; nếu đang
+     khoá điểm cũ → `goMapHold=true` tạm dừng Goback (bấm Goback/Lưu điểm để tiếp tục).
+   - Dữ liệu map: `fr.hK[0..91]` + `dg.C/D[]`/`x1/wm.png`; không cần dò thủ công.
+     Map thiếu cạnh sẽ báo `khong co duong`; đi tay 1 lần để học.
 
 ## 5. Trạng thái & việc cần test
 
 **Đã hoạt động (user xác nhận):** goback về map, tìm bảng khu, đổi khu.
+**Mới thêm GoMap — cần test:** mở `dt` → `GoMap`, chọn map; log `GOMAP: chon map ...`,
+`GO_MAP: map A -> B ...`, `GOMAP: da toi map ...`. Nếu báo `khong co duong`, gửi log
+map hiện tại + map đích.
 **Mới thêm, CHƯA được user test:**
 - Tự đánh + dùng toàn bộ skill (`HsoCombat`) — cần test: có ra skill không, có bị đánh
   lúc đang đi không (đã chặn `s.moving`), có kẹt khi không có target không.
 - Menu tự mở lại sau Ok — cần test xem có bị double-input (Ok vừa đóng vừa kích menu) không.
   Nếu bị, tăng delay `reopenAt = now + 400L` trong `HsoMenu.tick`.
-- Pet ăn theo màu (`HsoFeed`) — đã sửa sang lệnh cmd 45 `gr.a().a(pet.V,item.V,item.u,src)`.
-  Cần test: có tìm được pet (`ax.u==9` trong `ax.ak`/`ax.ai`) không, có cho ăn không,
-  màu `ax.U` có đúng xanh/vàng/tím/cam không, có ăn nhầm đồ không. Log `pet an: cho an ...` /
-  `pet an: khong co do phu hop ... items=[u=..,mau=..,ab=..]"tên"`. Nếu không ăn, gửi log
-  dòng này để kiểm `u`/`U`/`ab` thực tế.
-- Snapshot trước khi thêm pet: `backup\snapshot_20261204_190426\`.
+- Pet ăn theo màu (`HsoFeed`) — đã sửa:
+  - chỉ ăn **trang bị** `ax.u == 3`, `ax.ab < 12`; bỏ mề đay `ab == 14`;
+  - chỉ ăn đồ `ax.p <= 5`; bỏ đồ khoá `ax.K`;
+  - tìm pet thêm `ax.ah` (pet đang dùng, src=1);
+  - lệnh cmd 45 `gr.a().a(pet.V,item.V,item.u,src)`.
+  Cần test: có tìm được pet không, có cho ăn không, màu `ax.U` có đúng
+  xanh/vàng/tím/cam không, có ăn nhầm đồ không. Log `pet an: cho an ...` /
+  `pet an: khong co trang bi phu hop ... items=[u=..,mau=..,U=..,p=..,ab=..,K=..]"tên"`.
+  Nếu không ăn, gửi log dòng này để kiểm `u`/`U`/`p`/`ab` thực tế.
 
-## 6. Backup & khôi phục
+## 6. Backup, release & khôi phục
 
-- Bản chạy tốt gần nhất (trước khi thêm combat): `backup\snapshot_20261203_211930\`
-  (gồm `mod\`, `tools_src\`, `build.ps1`, `NOTES.md`, `KnightOnline_v404.jar`).
+- File phát hành duy nhất để chuyển máy: `release\KnightOnline_v404.jar`
+  (build tự copy từ jar gốc; chỉ cần file này, không cần thư mục nào khác).
+- Snapshot mới nhất: `backup\snapshot_20261205_070503\`
+  (gồm `mod\`, `tools_src\`, `tools_stub\`, `build.ps1`, `NOTES.md`, `AI_HANDOFF.md`,
+  `README.md`, `KnightOnline_v404.jar`, `release\KnightOnline_v404.jar`).
 - Muốn back: copy `backup\snapshot_...\mod\*.java` đè `src\mod\`, rồi build lại.
 - Nên tạo snapshot mới trước mỗi thay đổi lớn.
+- README: `README.md` (hướng dẫn chỉ chuyển file release).
 
 ## 7. Cách xem log / debug
 

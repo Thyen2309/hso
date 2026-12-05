@@ -1,12 +1,11 @@
 /**
- * Menu TU DONG cua game (cy.q(), nut A):
- *   Goback: Bat/Tat
- *   Luu diem: Bat/Tat
- *   Tu danh: Bat/Tat
- *   Xem log HSO
+ * Menu rieng cua mod, mo bang nut "dt" tren HUD (HsoOverlay).
  *
- * Sau khi bam mot muc va bam Ok tren hop thoai, menu duoc mo lai
- * (cy.b().q()) de do mat thoi gian mo lai menu.
+ * Khong con chen vao menu "Tu dong" (chu A) cua game nua, de tranh lan voi
+ * Auto cua game. Cac muc:
+ *   Goback / Luu diem / Tu danh / Auto login / Pet an / Xem log.
+ *
+ * Sau khi bam 1 muc + Ok, menu mod tu mo lai.
  */
 public final class HsoMenu extends ez {
     private static final HsoMenu INSTANCE = new HsoMenu();
@@ -15,55 +14,116 @@ public final class HsoMenu extends ez {
     private static eo itemCombat;
     private static eo itemLogin;
     private static eo itemPet;
+    private static eo itemGoMap;
     private static eo itemLog;
     private static boolean wantReopen;
     private static long reopenAt;
+    private static int mapPage;
+    private static final int MAP_PAGE = 12;
 
+    /** Menu game van goi hook nay, nhung mod khong chen item vao menu Auto nua. */
     public static void add(t vector) {
-        try {
-            if (isFunctionMenu(vector)) {
-                return;
-            }
-            if (itemGoback == null) {
-                itemGoback = new eo("", 77, INSTANCE);
-            }
-            if (itemSpot == null) {
-                itemSpot = new eo("Luu diem", 78, INSTANCE);
-            }
-            if (itemCombat == null) {
-                itemCombat = new eo("Tu danh", 80, INSTANCE);
-            }
-            if (itemLogin == null) {
-                itemLogin = new eo("Auto login", 81, INSTANCE);
-            }
-            if (itemPet == null) {
-                itemPet = new eo("Pet an", 82, INSTANCE);
-            }
-            if (itemLog == null) {
-                itemLog = new eo("Xem log HSO", 79, INSTANCE);
-            }
-            itemGoback.a = gobackLabel();
-            itemSpot.a = spotLabel();
-            itemCombat.a = combatLabel();
-            itemLogin.a = loginLabel();
-            itemPet.a = petLabel();
-            vector.a(itemGoback);
-            vector.a(itemSpot);
-            vector.a(itemCombat);
-            vector.a(itemLogin);
-            vector.a(itemPet);
-            vector.a(itemLog);
-        } catch (Throwable t) {
-            HsoLog.e("menu add: " + t);
+        // Khong lam gi: menu mod nam o nut "dt" tren HUD.
+    }
+
+    private static void ensureItems() {
+        if (itemGoback == null) {
+            itemGoback = new eo("", 77, INSTANCE);
+        }
+        if (itemSpot == null) {
+            itemSpot = new eo("Luu diem", 78, INSTANCE);
+        }
+        if (itemCombat == null) {
+            itemCombat = new eo("Tu danh", 80, INSTANCE);
+        }
+        if (itemLogin == null) {
+            itemLogin = new eo("Auto login", 81, INSTANCE);
+        }
+        if (itemPet == null) {
+            itemPet = new eo("Pet an", 82, INSTANCE);
+        }
+        if (itemGoMap == null) {
+            itemGoMap = new eo("GoMap", 83, INSTANCE);
+        }
+        if (itemLog == null) {
+            itemLog = new eo("Xem log HSO", 79, INSTANCE);
         }
     }
 
-    private static boolean isFunctionMenu(t v) {
-        if (v == null || v.a() == 0) {
-            return false;
+    private static void build(t vector) {
+        ensureItems();
+        itemGoback.a = gobackLabel();
+        itemSpot.a = spotLabel();
+        itemCombat.a = combatLabel();
+        itemLogin.a = loginLabel();
+        itemPet.a = petLabel();
+        vector.a(itemGoback);
+        vector.a(itemSpot);
+        vector.a(itemCombat);
+        vector.a(itemLogin);
+        vector.a(itemPet);
+        vector.a(itemGoMap);
+        vector.a(itemLog);
+    }
+
+    /** Mo menu mod (goi tu nut "dt" tren HUD hoac sau khi dong hop thoai). */
+    public static void show() {
+        try {
+            if (er.t == null) {
+                return;
+            }
+            if (er.x != null || er.y != null) {
+                return; // dang co hop thoai khac
+            }
+            t vector = new t("HsoModMenu");
+            build(vector);
+            er.t.a(vector, 2, "HSO Mod", false, null);
+        } catch (Throwable t) {
+            HsoLog.e("menu show: " + t);
         }
-        Object o = v.a(0);
-        return o instanceof eo && ((eo)o).f == 15;
+    }
+
+    /** Danh sach map de GoMap (chia trang, bam ten map la di). */
+    public static void showMapList() {
+        try {
+            if (er.t == null) {
+                return;
+            }
+            if (er.x != null || er.y != null) {
+                return;
+            }
+            int pages = (HsoMapGraph.N + MAP_PAGE - 1) / MAP_PAGE;
+            if (mapPage < 0) {
+                mapPage = 0;
+            }
+            if (mapPage >= pages) {
+                mapPage = pages - 1;
+            }
+            int start = mapPage * MAP_PAGE;
+            int end = start + MAP_PAGE;
+            if (end > HsoMapGraph.N) {
+                end = HsoMapGraph.N;
+            }
+
+            t vector = new t("HsoGoMapList");
+            if (mapPage > 0) {
+                vector.a(new eo("<< Trang truoc", 291, INSTANCE));
+            }
+            for (int i = start; i < end; ++i) {
+                String name = HsoMapGraph.name(i);
+                if (name == null || name.length() == 0) {
+                    continue;
+                }
+                vector.a(new eo("[" + i + "] " + name, 300 + i, INSTANCE));
+            }
+            if (end < HsoMapGraph.N) {
+                vector.a(new eo("Trang sau >>", 290, INSTANCE));
+            }
+            vector.a(new eo("Dong", 292, INSTANCE));
+            er.t.a(vector, 2, "GoMap " + (mapPage + 1) + "/" + pages, false, null);
+        } catch (Throwable t) {
+            HsoLog.e("GoMap list: " + t);
+        }
     }
 
     private static String gobackLabel() {
@@ -102,12 +162,12 @@ public final class HsoMenu extends ez {
         reopenAt = 0L;
     }
 
-    /** Goi moi frame: cho hop thoai dong roi mo lai menu Chuc nang. */
+    /** Goi moi frame: cho hop thoai dong roi mo lai menu mod. */
     public static void tick(long now) {
         if (!wantReopen) {
             return;
         }
-        if (er.x != null) {
+        if (er.x != null || er.y != null) {
             return;
         }
         if (reopenAt == 0L) {
@@ -119,11 +179,7 @@ public final class HsoMenu extends ez {
         }
         wantReopen = false;
         reopenAt = 0L;
-        try {
-            cy.b().q();
-        } catch (Throwable t) {
-            HsoLog.e("reopen menu: " + t);
-        }
+        show();
     }
 
     public void a(int id, int arg) {
@@ -153,6 +209,25 @@ public final class HsoMenu extends ez {
                 itemPet.a = petLabel();
                 er.a(itemPet.a);
                 requestReopen();
+            } else if (id == 83) {
+                mapPage = 0;
+                showMapList();
+            } else if (id == 290) {
+                int pages = (HsoMapGraph.N + MAP_PAGE - 1) / MAP_PAGE;
+                if (mapPage + 1 < pages) {
+                    ++mapPage;
+                }
+                showMapList();
+            } else if (id == 291) {
+                if (mapPage > 0) {
+                    --mapPage;
+                }
+                showMapList();
+            } else if (id == 292) {
+                er.t.k();
+            } else if (id >= 300 && id < 300 + HsoMapGraph.N) {
+                HsoAutoFarm.setGoMapTarget(id - 300);
+                er.t.k();
             } else if (id == 79) {
                 er.c(HsoLog.tail(1200), new eo(fr.ac, -1));
                 requestReopen();
@@ -163,10 +238,16 @@ public final class HsoMenu extends ez {
     }
 
     public static void selfTest() {
-        t v = new t("hso selftest");
-        add(v);
-        HsoLog.i("menu selfTest ok: \"" + itemGoback.a + "\" / \"" + itemSpot.a
-                + "\" / \"" + itemCombat.a + "\" / \"" + itemLogin.a
-                + "\" / \"" + itemPet.a + "\" / \"" + itemLog.a + "\" items=" + v.a());
+        try {
+            ensureItems();
+            t v = new t("hso selftest");
+            build(v);
+            HsoLog.i("menu selfTest ok: \"" + itemGoback.a + "\" / \"" + itemSpot.a
+                    + "\" / \"" + itemCombat.a + "\" / \"" + itemLogin.a
+                    + "\" / \"" + itemPet.a + "\" / \"" + itemGoMap.a
+                    + "\" / \"" + itemLog.a + "\" items=" + v.a());
+        } catch (Throwable t) {
+            HsoLog.e("menu selfTest: " + t);
+        }
     }
 }
