@@ -227,8 +227,8 @@ public final class HsoAutoFarm {
             HsoAutoFarm.onMapChanged(hsoState, l2);
             HsoAutoFarm.learnLiveEdges(hsoState);
             HsoAutoFarm.snapshot(hsoState);
-            // Chi chay khi Goback duoc bat (khong chay ke theo Auto cua game nua).
-            boolean bl2 = manualOn;
+            // Chi chay khi Goback hoac Auto NV bang duoc bat.
+            boolean bl2 = manualOn || guildQuestOn;
             if (bl2 && !started && !hsoState.isDead) {
                 started = true;
                 moveFails = 0;
@@ -331,6 +331,10 @@ public final class HsoAutoFarm {
                 HsoLog.i("TODO HEAL hp=" + hsoState.hp + "/" + hsoState.hpMax);
             } else if (n2 == 5) {
                 HsoAutoFarm.resumeAuto();
+                if (guildQuestOn) {
+                    // Auto NV bang: dam bao Auto game bat de danh quai/nhat ngoc.
+                    ADAPTER.enableGameAuto();
+                }
                 HsoCombat.tick(hsoState, l2);
             }
         }
