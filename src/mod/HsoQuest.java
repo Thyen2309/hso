@@ -67,7 +67,8 @@ public final class HsoQuest {
                 return true;
             }
             lastAct = now;
-            HsoLog.i("NV bang: bam Benjamin");
+            HsoLog.i("NV bang: bam Benjamin id=" + s.npcId[npc] + " cq=" + s.npcCq[npc]
+                    + " ten=\"" + s.npcName[npc] + "\"");
             HsoAutoFarm.talkNpc(s.npcId[npc], s.npcCq[npc]);
             return true;
         } catch (Throwable t) {
@@ -79,10 +80,10 @@ public final class HsoQuest {
     /** Tra ve danh sach muc dang hien (menu er.t hoac dialog er.x kieu dz). */
     private static t activeItems() {
         try {
-            // Dialog kieu dz (hop thoai NPC) uu tien neu dang mo.
             if (er.x instanceof dz) {
                 t q = ((dz)er.x).Q;
-                if (q != null && q.a() > 0) {
+                // Chi coi la hoi thoai quest neu co "Nhiem vu"/"bang hoi".
+                if (q != null && q.a() > 0 && hasQuestKeyword(q)) {
                     return q;
                 }
             }
@@ -93,6 +94,26 @@ public final class HsoQuest {
             return er.t.b;
         }
         return null;
+    }
+
+    private static boolean hasQuestKeyword(t items) {
+        int n = items.a();
+        for (int i = 0; i < n; ++i) {
+            Object o = items.a(i);
+            if (!(o instanceof eo)) {
+                continue;
+            }
+            String label = ((eo)o).a;
+            if (label == null) {
+                continue;
+            }
+            String low = label.toLowerCase();
+            if (low.indexOf("nhi") >= 0 || low.indexOf("bang") >= 0
+                    || low.indexOf("nhi\u1ec7m") >= 0) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void handleMenu(t items, long now) {
@@ -138,13 +159,7 @@ public final class HsoQuest {
             click(items, i2, "NV bang");
             return;
         }
-        // 3) Dong
-        int i3 = findItem(items, new String[]{"dong", "\u0111\u00f3ng", "tro ve", "huy"});
-        if (i3 >= 0 && !sig.equals(actedSig)) {
-            actedSig = sig;
-            lastAct = now;
-            click(items, i3, "Dong");
-        }
+        // Khong tu bam "Dong" (tranh bam nham nut dong cua hop thoai khac).
     }
 
     private static int findItem(t items, String[] keys) {
