@@ -13,6 +13,7 @@ public final class HsoQuest {
     private static long lastAct;
     private static long lastMenuAt;
     private static long lastNoNpcLog;
+    private static long lastNpcListLog;
     private static boolean clickedQuest;
     private static String lastMenuSig;
     private static String actedSig;
@@ -49,6 +50,13 @@ public final class HsoQuest {
             }
             int bx = s.npcX[npc];
             int by = s.npcY[npc];
+            if (now - lastNpcListLog > 10000L) {
+                lastNpcListLog = now;
+                HsoLog.i("NV bang: thay NPC id=" + s.npcId[npc] + " cq=" + s.npcCq[npc]
+                        + " ten=\"" + s.npcName[npc] + "\" pos=(" + bx + "," + by + ") d="
+                        + HsoAdapter.dist(s.x, s.y, bx, by));
+                dumpNpcs(s);
+            }
             int d = HsoAdapter.dist(s.x, s.y, bx, by);
             if (d > 40) {
                 HsoAutoFarm.questMoveTo(bx, by);
@@ -168,6 +176,17 @@ public final class HsoQuest {
         } catch (Throwable t) {
             HsoLog.e("NV bang click: " + t);
         }
+    }
+
+    /** Ghi tat ca NPC de doi chieu id ten Benjamin. */
+    private static void dumpNpcs(HsoState s) {
+        StringBuffer sb = new StringBuffer();
+        for (int i = 0; i < s.npcCount; ++i) {
+            sb.append(" [id=").append(s.npcId[i]).append(",cq=").append(s.npcCq[i])
+                    .append("]\"").append(s.npcName[i]).append("\"(")
+                    .append(s.npcX[i]).append(",").append(s.npcY[i]).append(")");
+        }
+        HsoLog.i("NV bang: NPC map " + s.mapId + ":" + sb.toString());
     }
 
     /** Tim NPC ten chua "benjam". */
