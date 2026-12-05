@@ -25,7 +25,9 @@ public final class HsoQuest {
             return false;
         }
         try {
-            if (er.t != null && er.t.b != null && er.t.b.a() > 0) {
+            // Menu chi tinh khi THUC SU dang mo (er.t.a) va khong co dialog khac.
+            if (er.t != null && er.t.a && er.x == null && er.y == null
+                    && er.t.b != null && er.t.b.a() > 0) {
                 lastMenuAt = now;
                 handleMenu(now);
                 return true;
