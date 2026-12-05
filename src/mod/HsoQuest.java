@@ -25,11 +25,11 @@ public final class HsoQuest {
             return false;
         }
         try {
-            // Menu chi tinh khi THUC SU dang mo (er.t.a) va khong co dialog khac.
-            if (er.t != null && er.t.a && er.x == null && er.y == null
-                    && er.t.b != null && er.t.b.a() > 0) {
+            // Menu/dialog hien tai (menu er.t dang mo, hoac dialog er.x kieu dz).
+            t items = activeItems();
+            if (items != null) {
                 lastMenuAt = now;
-                handleMenu(now);
+                handleMenu(items, now);
                 return true;
             }
             if (clickedQuest && now - lastMenuAt > 3000L) {
@@ -68,8 +68,26 @@ public final class HsoQuest {
         return false;
     }
 
-    private static void handleMenu(long now) {
-        t items = er.t.b;
+    /** Tra ve danh sach muc dang hien (menu er.t hoac dialog er.x kieu dz). */
+    private static t activeItems() {
+        try {
+            // Dialog kieu dz (hop thoai NPC) uu tien neu dang mo.
+            if (er.x instanceof dz) {
+                t q = ((dz)er.x).Q;
+                if (q != null && q.a() > 0) {
+                    return q;
+                }
+            }
+        } catch (Throwable t) {
+            // ignore
+        }
+        if (er.t != null && er.t.a && er.t.b != null && er.t.b.a() > 0) {
+            return er.t.b;
+        }
+        return null;
+    }
+
+    private static void handleMenu(t items, long now) {
         int n = items.a();
         StringBuffer sb = new StringBuffer();
         for (int i = 0; i < n; ++i) {
