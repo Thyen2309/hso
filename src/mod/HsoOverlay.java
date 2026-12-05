@@ -130,6 +130,13 @@ public final class HsoOverlay {
 
     /** Canvas pointerPressed: consume neu bam vao nut. */
     public static boolean touchDown(int x, int y) {
+        try {
+            HsoLog.i("TOUCH down raw=(" + x + "," + y + ") btn=(" + btnX() + "," + btnY()
+                    + ") ingame=" + inGame() + " hit=" + (inGame() && inButton(x, y))
+                    + " scale=" + (n.b > 0 ? n.b : 1));
+        } catch (Throwable t) {
+            // ignore
+        }
         if (!inGame()) {
             return false;
         }

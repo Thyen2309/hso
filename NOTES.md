@@ -246,6 +246,9 @@ Xem log ngay lúc chết:
 - [x] Tự đăng nhập lại khi bị văng (12s/lần, menu `Auto login`).
 - [x] Tự cho pet ăn đồ theo màu (`HsoFeed`, menu `Pet ăn`).
 - [x] GoMap: chọn map trong menu, tự tìm đường đi bộ tới map đó.
+- [x] Auto NV tổng quát: đọc NV đang theo dõi (`cy.g.R`) / đang làm (`bl.k`/`bl.l`) →
+  tới đúng NPC, mở hội thoại bằng `bj.ac()` (NPC hội thoại là lớp `by`), bấm "Nhiệm vụ" →
+  chọn mục trùng tên NV; nhận xong nghỉ 60s để farm.
 - [ ] HEAL (dùng thuốc khi HP thấp).
 
 ## Lệnh build
@@ -269,4 +272,50 @@ Snapshot mới nhất: `backup\snapshot_20261205_070503\`
 Khôi phục: copy `backup\snapshot_...\mod\*.java` đè `src\mod\`, rồi build lại.
 
 Hướng dẫn chuyển máy: xem `README.md`. Chỉ chuyển `release\KnightOnline_v404.jar`.
+
+## Tiến trình gần nhất (2026-12-05, Auto NV)
+
+### Cơ chế hội thoại NPC
+- NPC hội thoại (vd Benjamin) là lớp **`by`** (kế thừa `bj`). Menu "Bang Hội / Nhiệm vụ / Đóng"
+  được **build ngay trong client** khi gọi **`ac()`** của chính object NPC, KHÔNG phải lệnh
+  talk cmd 20. Vì vậy mod mở hội thoại bằng `bj.ac()` (tìm object NPC theo `cP == id` trong `cy.k`).
+  - `HsoAdapter.talkNpcObj(int id)` / `HsoAutoFarm.talkNpcObj(int id)`.
+- Menu/dialog hiện tại: `er.t.a` (menu) và `dz.Q` (nút dialog); `er.x`/`er.y` = dialog.
+
+### Dữ liệu nhiệm vụ
+- NV đang theo dõi: `cy.g.R` (`bl`), có `q` = id NPC giao/trả, `u` = tên NV.
+- NV đang làm: `bl.k` (chính), `bl.l` (phụ); NV đã xong: `bl.j`; danh sách NV: `bl.i`.
+- `HsoQuest.questNpcId()` lấy `cy.g.R.q` (fallback `bl.k/l`); `questName()` lấy `u`.
+- Nhận/trả: `gr.a().a(questId, done?1:0, 1)`.
+- Mod bấm mục "Nhiệm vụ" rồi chọn mục trùng tên NV (không hardcode); fallback các mục
+  "NV bang"/"săn quái"/"nguyên liệu"/"tìm kiếm", và **bỏ qua mục có chữ "kho"** (Kho bang).
+
+### Instrument để tự test (tạm, có thể gỡ)
+- `HsoLog`: ghi thêm ra file qua `-Dhso.log=<path>`, mặc định `%TEMP%/hso_run.log`
+  (dùng `java.io.FileWriter`; chạy được trên MicroEmulator/HERO vì là JVM desktop).
+- `HsoOverlay.touchDown`: log `TOUCH down raw=(x,y) btn=(...) ingame=.. hit=.. scale=..`.
+- `HsoAutoFarm`: nếu tồn tại `%TEMP%/hso_auto_nv.txt` → **tự bật `guildQuestOn`**
+  (test không cần mở menu). Xoá file để tắt.
+
+### Công cụ điều khiển desktop (test)
+- `tools/desk/Desk.java`: `capture <png>`, `click x y`, `rclick`, `move`, `key <code>`,
+  `type`, `wheel`, `size`, `probe x y`, `paste <text>` (set clipboard + Ctrl+V), `ctrlv`.
+- `tools/desk/win.ps1`: liệt kê cửa sổ (`hwnd|left|top|right|bottom|title`) và
+  `focus <hwnd>` đưa cửa sổ lên trước.
+- Toạ độ: Java Robot dùng **pixel vật lý** (màn hình 1920x1080); Windows đang scale 125%
+  nên `GetWindowRect` (PowerShell, DPI-unaware) trả toạ độ **logic** (1536x864) → nhân 1.25.
+
+### Môi trường & vướng mắc
+- Game/mod chạy trên **máy local** (`hostname NgDuyThien`, IP LAN 192.168.1.77), mở bằng
+  HERO Emulator V2 = **MicroEmulator** (`C:\Users\PC\Desktop\mod\modhr\HERO-Emulator-V2.jar`,
+  JVM `C:\Program Files\Java\jdk-24`). Có `~/.microemulator/microemulator.lock` (1 instance).
+- Có thêm phiên **Remote Desktop tới `180.93.111.127`** (máy KHÁC, IP public). Đừng nhầm:
+  jar build ở máy local **không** có tác dụng lên máy remote.
+- Nút `dt` hiển thị đúng (paint hook chạy) nhưng **bấm bị xuyên xuống game** (nhân vật di chuyển)
+  → nghi vấn 1 trong 2: (a) bản đang chạy là jar cũ chưa có touch hook; (b) lệch toạ độ touch
+  do MicroEmulator scale canvas (~2.5x) — hit-test `dt` so toạ độ canvas nhưng touch có thể ở
+  hệ khác. Cần: nạp jar mới, xem `hso_run.log` dòng `TOUCH down ...` để chốt rồi sửa.
+- Script PowerShell `Get-Process`/`Get-CimInstance` cho thấy HERO chạy **local**; muốn nạp jar mới
+  vào HERO: mở HERO → `+ Thêm Game` → chọn file jar (hoặc `File → Open MIDlet File`).
+
 

@@ -6,8 +6,35 @@ public final class HsoLog {
     private static final int CAP = 3000;
     private static final StringBuffer BUF = new StringBuffer();
     private static long t0 = System.currentTimeMillis();
+    /** Ghi log ra file de tu dong kiem tra tren may tinh (HERO/MicroEmulator). */
+    private static java.io.FileWriter FILE;
+    private static boolean fileInit;
 
     private HsoLog() {
+    }
+
+    private static void fileWrite(String s) {
+        try {
+            if (!fileInit) {
+                fileInit = true;
+                String p = System.getProperty("hso.log");
+                if (p == null || p.length() == 0) {
+                    p = System.getProperty("java.io.tmpdir");
+                    if (p == null) {
+                        p = ".";
+                    }
+                    p = p + java.io.File.separator + "hso_run.log";
+                }
+                FILE = new java.io.FileWriter(p, false);
+            }
+            if (FILE != null) {
+                FILE.write(s);
+                FILE.write("\r\n");
+                FILE.flush();
+            }
+        } catch (Throwable t) {
+            // bo qua loi ghi file
+        }
     }
 
     public static void i(String msg) {
@@ -21,6 +48,7 @@ public final class HsoLog {
     private static void line(String msg) {
         String s = "HSO " + stamp() + " " + msg;
         System.out.println(s);
+        fileWrite(s);
         synchronized (BUF) {
             BUF.append(s).append('\n');
             if (BUF.length() > CAP) {

@@ -28,6 +28,10 @@ File này đã chứa đầy đủ mod + tài nguyên game. Không cần copy th
   ở màn hình chọn nhân vật → tự chọn sau 3s; mất kết nối thì đăng nhập lại 12s/lần.
 - **Pet ăn**: tự cho pet ăn **trang bị** trong hành trang theo màu
   (Tắt / Xanh / Vàng / Tím / Cam). Chỉ ăn trang bị `+5` trở xuống, bỏ qua mề đay/đồ khoá.
+- **Auto NV**: đọc nhiệm vụ đang theo dõi / đang làm (`cy.g.R`, `bl.k`/`bl.l`) để lấy
+  **id NPC + tên nhiệm vụ** → tự đi tới NPC, mở hội thoại (`bj.ac()`), bấm "Nhiệm vụ"
+  và chọn đúng tên NV (không hardcode Benjamin). Nhận xong **nghỉ 60s** để auto farm
+  làm nhiệm vụ rồi quay lại trả. Tự bật chế độ farm + Auto của game (không cần Goback).
 - **ESP / overlay**: chỉ đường tới điểm farm / bảng khu.
 
 ## Menu trong game
@@ -42,6 +46,7 @@ Trong game, góc **trên-phải HUD** có nút **`dt`** — bấm vào để m�
 | `Tu danh: Bật/Tắt` | Tự đánh + dùng skill |
 | `Auto login: Bật/Tắt` | Tự đăng nhập lại khi văng |
 | `Pet an: Tắt/Xanh/Vàng/Tím/Cam` | Tự cho pet ăn trang bị theo màu |
+| `Auto NV: Bật/Tắt` | Tự nhận/trả nhiệm vụ (đọc NV đang theo dõi để tới đúng NPC) |
 | `GoMap` | Chọn map → tự đi bộ tới map đó |
 | `Xem log HSO` | Xem log gần đây |
 
@@ -82,6 +87,39 @@ Các bản snapshot nằm trong `backup/snapshot_<ngày_giờ>/`.
 Mỗi snapshot gồm source mod, tools source, build script, NOTES, jar đã patch.
 
 Khôi phục: copy `backup/snapshot_.../mod/*.java` đè `src/mod/` rồi build lại.
+
+## Tiến trình phát triển (nhật ký)
+
+Cập nhật gần nhất: **2026-12-05**.
+
+### Đã xong
+- Goback, GoMap (đồ thị map + RMS), Lưu điểm, Tự đánh + skill, Auto login, Pet ăn theo màu.
+- **Auto NV (tổng quát)**: không còn hardcode Benjamin. Đọc NV đang theo dõi (`cy.g.R`)
+  hoặc NV đang làm (`bl.k`/`bl.l`) → lấy `q` (id NPC) + `u` (tên NV) → tới NPC,
+  gọi `bj.ac()` để mở đúng hội thoại NPC, bấm "Nhiệm vụ" → chọn mục trùng tên NV.
+  Nhận xong nghỉ 60s để farm làm NV; tự bật farm + Auto game.
+- Sửa lỗi bấm nhầm **"Kho bang"**: chỉ bấm mục có "NV bang"/"săn quái"/"nguyên liệu"/"tìm kiếm",
+  bỏ qua mục có chữ "kho".
+- Build 1 file: `release/KnightOnline_v404.jar` (tự cập nhật sau mỗi lần build).
+
+### Đang kiểm thử
+- Thêm công cụ điều khiển máy tính để tự test: `tools/desk/Desk.java`
+  (capture / click / key / paste / ctrlv / size / probe) và `tools/desk/win.ps1` (liệt kê/focus cửa sổ).
+- Thêm **instrument tạm** (dùng để debug, có thể gỡ sau):
+  - `HsoLog` ghi thêm ra file: `-Dhso.log=<đường dẫn>` hoặc mặc định `%TEMP%/hso_run.log`.
+  - `HsoOverlay.touchDown` log toạ độ touch + hộp nút `dt` + `hit`.
+  - `HsoAutoFarm` đọc marker `%TEMP%/hso_auto_nv.txt` → **tự bật Auto NV** khi test (không cần menu).
+- **Vướng mắc hiện tại**: bấm nút `dt` trên bản đang chạy bị "xuyên" xuống game (nhân vật di chuyển),
+  menu mod không mở → chưa xác nhận end-to-end Auto NV. Cần nạp bản build mới (có log) vào HERO
+  rồi xem `hso_run.log`; nếu vẫn trượt, sửa hit-test `dt` cho khớp toạ độ touch của emulator.
+
+### Môi trường test
+- Game/mod chạy trên **máy local** (hostname `NgDuyThien`), mở bằng **HERO Emulator V2**
+  (`C:\Users\PC\Desktop\mod\modhr\HERO-Emulator-V2.jar`). Đây là **MicroEmulator**.
+- Có thêm một phiên **Remote Desktop tới `180.93.111.127`** (máy khác) — không liên quan,
+  đừng nhầm jar local với jar trên máy remote.
+- HERO là 1 instance (có `~/.microemulator/microemulator.lock`). Build patch trực tiếp vào jar
+  (file không bị khoá khi HERO đang chạy), nhưng phải **nạp lại jar** thì code mới mới có hiệu lực.
 
 ## Ghi chú
 

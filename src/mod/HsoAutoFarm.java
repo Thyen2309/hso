@@ -22,6 +22,9 @@ public final class HsoAutoFarm {
     private static boolean started;
     private static boolean wasLoading;
     private static boolean selfTested;
+    /** Debug tren may tinh: tu bat Auto NV khi thay marker file (chi dung de test). */
+    private static boolean testChecked;
+    private static boolean testApplied;
     private static int lastAction;
     private static long lastTick;
     private static long lastLog;
@@ -182,6 +185,33 @@ public final class HsoAutoFarm {
         ADAPTER.say("Luu diem: Bat");
     }
 
+    /**
+     * Chi dung khi test tu dong tren may tinh: neu ton tai marker file
+     * "hso_auto_nv.txt" trong thu muc temp thi tu bat Auto NV (khong can menu).
+     */
+    private static void applyTestMarkers(HsoState s) {
+        if (testApplied) {
+            return;
+        }
+        try {
+            String dir = System.getProperty("java.io.tmpdir");
+            if (dir == null) {
+                dir = ".";
+            }
+            java.io.File f = new java.io.File(dir, "hso_auto_nv.txt");
+            if (f.exists()) {
+                if (!testChecked) {
+                    testChecked = true;
+                    guildQuestOn = true;
+                    HsoLog.i("TEST: marker hso_auto_nv.txt -> bat Auto NV (map=" + s.mapId + ")");
+                }
+                testApplied = true;
+            }
+        } catch (Throwable t) {
+            // ignore
+        }
+    }
+
     public static void tick() {
         long l2 = System.currentTimeMillis();
         if (l2 - lastTick < 150L) {
@@ -197,6 +227,7 @@ public final class HsoAutoFarm {
             }
             HsoMapGraph.ensureLoaded();
             HsoState hsoState = ADAPTER.readState();
+            applyTestMarkers(hsoState);
             if (!selfTested) {
                 selfTested = true;
                 try {
