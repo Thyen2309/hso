@@ -14,9 +14,12 @@ public final class HsoMenu extends ez {
     private static eo itemCombat;
     private static eo itemLogin;
     private static eo itemPet;
+    private static eo itemPetOn;
+    private static eo itemPetColor;
     private static eo itemGoMap;
     private static eo itemLog;
     private static boolean wantReopen;
+    private static boolean reopenPet;
     private static long reopenAt;
     private static int mapPage;
     private static final int MAP_PAGE = 12;
@@ -40,7 +43,13 @@ public final class HsoMenu extends ez {
             itemLogin = new eo("Auto login", 81, INSTANCE);
         }
         if (itemPet == null) {
-            itemPet = new eo("Pet an", 82, INSTANCE);
+            itemPet = new eo("Auto pet", 82, INSTANCE);
+        }
+        if (itemPetOn == null) {
+            itemPetOn = new eo("Auto pet", 84, INSTANCE);
+        }
+        if (itemPetColor == null) {
+            itemPetColor = new eo("Do", 85, INSTANCE);
         }
         if (itemGoMap == null) {
             itemGoMap = new eo("GoMap", 83, INSTANCE);
@@ -56,7 +65,7 @@ public final class HsoMenu extends ez {
         itemSpot.a = spotLabel();
         itemCombat.a = combatLabel();
         itemLogin.a = loginLabel();
-        itemPet.a = petLabel();
+        itemPet.a = "Auto pet";
         vector.a(itemGoback);
         vector.a(itemSpot);
         vector.a(itemCombat);
@@ -133,6 +142,29 @@ public final class HsoMenu extends ez {
         }
     }
 
+    /** Menu con "Auto pet": bat/tat + chon mau do (chon mau khong tu cho an). */
+    public static void showPetMenu() {
+        try {
+            if (er.t == null) {
+                return;
+            }
+            if (er.x != null || er.y != null) {
+                return;
+            }
+            ensureItems();
+            itemPetOn.a = petOnLabel();
+            itemPetColor.a = petColorLabel();
+            t vector = new t("HsoPetMenu");
+            vector.a(itemPetOn);
+            vector.a(itemPetColor);
+            er.l();
+            er.q();
+            er.t.a(vector, 2, "Auto pet", false, null);
+        } catch (Throwable t) {
+            HsoLog.e("pet menu: " + t);
+        }
+    }
+
     private static String gobackLabel() {
         String state = HsoAutoFarm.manualOn ? fr.db : fr.dc;
         return "Goback: " + state;
@@ -153,19 +185,31 @@ public final class HsoMenu extends ez {
         return "Auto login: " + state;
     }
 
-    private static String petLabel() {
-        switch (HsoAutoFarm.petFeedState) {
-            case 1: return "Pet an: Xanh";
-            case 2: return "Pet an: Vang";
-            case 3: return "Pet an: Tim";
-            case 4: return "Pet an: Cam";
-            default: return "Pet an: Tat";
+    private static String petOnLabel() {
+        String state = HsoAutoFarm.petFeedOn ? fr.db : fr.dc;
+        return "Auto pet: " + state;
+    }
+
+    private static String petColorLabel() {
+        switch (HsoAutoFarm.petFeedColor) {
+            case 2: return "Do: Vang";
+            case 3: return "Do: Tim";
+            case 4: return "Do: Cam";
+            default: return "Do: Xanh";
         }
     }
 
     /** Xong 1 hanh dong menu -> xin mo lai menu khi hop thoai Ok dong. */
     private static void requestReopen() {
         wantReopen = true;
+        reopenPet = false;
+        reopenAt = 0L;
+    }
+
+    /** Nhu tren nhung mo lai menu con "Auto pet". */
+    private static void requestReopenPet() {
+        wantReopen = true;
+        reopenPet = true;
         reopenAt = 0L;
     }
 
@@ -186,7 +230,12 @@ public final class HsoMenu extends ez {
         }
         wantReopen = false;
         reopenAt = 0L;
-        show();
+        if (reopenPet) {
+            reopenPet = false;
+            showPetMenu();
+        } else {
+            show();
+        }
     }
 
     public void a(int id, int arg) {
@@ -212,10 +261,21 @@ public final class HsoMenu extends ez {
                 er.a(itemLogin.a);
                 requestReopen();
             } else if (id == 82) {
-                HsoAutoFarm.petFeedState = (HsoAutoFarm.petFeedState + 1) % 5;
-                itemPet.a = petLabel();
-                er.a(itemPet.a);
-                requestReopen();
+                showPetMenu();
+            } else if (id == 84) {
+                HsoAutoFarm.petFeedOn = !HsoAutoFarm.petFeedOn;
+                itemPetOn.a = petOnLabel();
+                er.a(itemPetOn.a);
+                requestReopenPet();
+            } else if (id == 85) {
+                int c = HsoAutoFarm.petFeedColor + 1;
+                if (c > 4) {
+                    c = 1;
+                }
+                HsoAutoFarm.petFeedColor = c;
+                itemPetColor.a = petColorLabel();
+                er.a(itemPetColor.a);
+                requestReopenPet();
             } else if (id == 83) {
                 mapPage = 0;
                 showMapList();

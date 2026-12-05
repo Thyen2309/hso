@@ -16,8 +16,9 @@ import java.util.Enumeration;
  *   - Lenh cho an (giong dialog "Cho an"):
  *       gr.a().a((short)pet.V, (short)item.V, (byte)item.u, src)
  *
- * Menu HsoAutoFarm.petFeedState:
- *   0 tat | 1 xanh | 2 vang | 3 tim | 4 cam
+ * Menu "Auto pet":
+ *   HsoAutoFarm.petFeedOn = bật/tắt; HsoAutoFarm.petFeedColor = 1 xanh..4 cam.
+ *   Chỉ cho ăn khi petFeedOn = true (chọn màu KHÔNG tự cho ăn).
  *   Loc "tu mau do tro xuong": xanh=1; vang=1..2; tim=1..3; cam=tat ca.
  */
 public final class HsoFeed {
@@ -30,7 +31,7 @@ public final class HsoFeed {
     }
 
     public static void tick(long now) {
-        if (HsoAutoFarm.petFeedState <= 0) {
+        if (!HsoAutoFarm.petFeedOn) {
             return;
         }
         cm me = cy.g;
@@ -68,7 +69,7 @@ public final class HsoFeed {
         if (inv == null) {
             return;
         }
-        int state = HsoAutoFarm.petFeedState;
+        int state = HsoAutoFarm.petFeedColor;
         int n = inv.a();
         StringBuffer dbg = null;
         for (int i = 0; i < n; ++i) {

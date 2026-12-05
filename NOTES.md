@@ -132,16 +132,19 @@ Menu mod gồm:
   Chỉ chạy khi `Goback` đang bật.
 - `Auto login: Bật/Tắt` (mặc định **Bật**) — tự đăng nhập lại khi bị văng server,
   mỗi lần cách nhau **12s**.
-- `Pet ăn: Tắt/Xanh/Vàng/Tím/Cam` — tự cho pet ăn **trang bị** trong hành trang
-  (`ax.ai`, `ax.u == 3`, `ax.ab < 12`), lọc theo màu `ax.U` (1 xanh, 2 vàng,
-  3 tím, 4 cam). Chỉ ăn đồ cường hóa `ax.p <= 5`; bỏ qua đồ khóa `ax.K` và
-  mề đay (`ab == 14`).
+- `Auto pet` — mở menu con gồm 2 mục:
+  - `Auto pet: Bật/Tắt` (mặc định **Tắt**) — bật mới cho ăn.
+  - `Đồ: Xanh/Vàng/Tím/Cam` — chọn màu; **chọn màu không tự cho ăn** (tránh mất đồ
+    khi chưa bật).
+  Tự cho pet ăn **trang bị** trong hành trang (`ax.ai`, `ax.u == 3`, `ax.ab < 12`),
+  lọc theo màu `ax.U` (1 xanh, 2 vàng, 3 tím, 4 cam). Chỉ ăn đồ cường hóa `ax.p <= 5`;
+  bỏ qua đồ khóa `ax.K` và mề đay (`ab == 14`).
   Pet tìm theo thứ tự: túi pet `ax.ak` (src=0), pet đang dùng `ax.ah` (src=1),
   pet vừa mở `dz.aL` (src=`dz.aM`), rồi hành trang `ax.ai` (src=0).
   Lệnh: `gr.a().a(pet.V, item.V, item.u, src)`.
   Lọc **"từ màu đó trở xuống"**: Xanh = chỉ xanh; Vàng = xanh+vàng;
-  Tím = xanh+vàng+tím; Cam = tất cả trang bị. Bấm để xoay vòng.
-  Chạy độc lập với Goback (chỉ cần bật mục này).
+  Tím = xanh+vàng+tím; Cam = tất cả trang bị.
+  Chạy độc lập với Goback.
 - `GoMap` — mở danh sách map (12 map/trang). Bấm tên map → tự đi bộ tới map
   ngắn nhất theo đồ thị map (`HsoMapGraph.nextHop`). Chạy độc lập Goback.
   Tới nơi: nếu Goback bật và chưa khoá điểm thì lấy vị trí mới làm điểm farm;

@@ -8,8 +8,9 @@ public final class HsoAutoFarm {
     public static boolean spotEnabled;
     /** Tu danh + dung tat ca skill khi dung yen o bai farm (mac dinh TAT, bam menu de bat). */
     public static boolean combatOn;
-    /** Pet an do theo mau: 0 tat, 1 xanh, 2 vang, 3 tim, 4 cam. */
-    public static int petFeedState;
+    /** Auto cho pet an: bat/tat rieng, va mau do rieng. */
+    public static boolean petFeedOn;
+    public static int petFeedColor = 1; // 1 xanh, 2 vang, 3 tim, 4 cam
     /** GoMap: map dich duoc chon trong menu (>=0 = dang di). */
     static int goMapTarget = -1;
     /** Sau khi toi GoMap: tam dung Goback de khong quay lai farm cu. */
