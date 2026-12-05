@@ -14,6 +14,7 @@ public final class HsoQuest {
     private static long lastMenuAt;
     private static long lastNoNpcLog;
     private static long lastNpcListLog;
+    private static long nextTalkAt;
     private static int lastMatchedId = -1;
     private static boolean clickedQuest;
     private static String lastMenuSig;
@@ -36,6 +37,10 @@ public final class HsoQuest {
             }
             if (clickedQuest && now - lastMenuAt > 3000L) {
                 clickedQuest = false;
+            }
+            // Sau khi nhan NV: tam nghi de auto farm lam nhiem vu (khong bam menu nua).
+            if (now < nextTalkAt) {
+                return false;
             }
             if (s.loading || s.isDead || s.moving) {
                 return false;
@@ -108,8 +113,9 @@ public final class HsoQuest {
                 continue;
             }
             String low = labelOf((eo)o).toLowerCase();
-            if (low.indexOf("nhi") >= 0 || low.indexOf("bang") >= 0
-                    || low.indexOf("nhi\u1ec7m") >= 0) {
+            if (low.indexOf("nhi") >= 0 || low.indexOf("nv bang") >= 0
+                    || low.indexOf("san quai") >= 0 || low.indexOf("nguyen lieu") >= 0
+                    || low.indexOf("tim kiem") >= 0) {
                 return true;
             }
         }
@@ -160,12 +166,21 @@ public final class HsoQuest {
             click(items, i1, "Nhiem vu");
             return;
         }
-        // 2) Cac muc "NV bang hoi" (chi bam 1 lan cho moi menu).
-        int i2 = findItem(items, new String[]{"bang", "nv bang", "san quai", "nguyen lieu"});
+        // 2) Cac muc "NV bang hoi" (KHONG khop "Kho bang"/"Bang Hoi").
+        int i2 = findItem(items, new String[]{"nv bang", "san quai", "nguyen lieu", "tim kiem",
+                "s\u0103n qu\u00e1i", "nguy\u00ean li\u1ec7u", "t\u00ecm ki\u1ebfm"});
+        if (i2 >= 0) {
+            String low2 = labelOf((eo)items.a(i2)).toLowerCase();
+            if (low2.indexOf("kho") >= 0) {
+                i2 = -1;
+            }
+        }
         if (i2 >= 0 && !sig.equals(actedSig)) {
             actedSig = sig;
             lastAct = now;
+            nextTalkAt = now + 60000L; // nghi 60s de farm lam nhiem vu
             click(items, i2, "NV bang");
+            HsoLog.i("NV bang: da nhan NV, tam nghi 60s de farm");
             return;
         }
         // Khong tu bam "Dong" (tranh bam nham nut dong cua hop thoai khac).
