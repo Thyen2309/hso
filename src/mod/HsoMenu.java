@@ -77,6 +77,9 @@ public final class HsoMenu extends ez {
             }
             t vector = new t("HsoModMenu");
             build(vector);
+            // Reset input de cu cham "dt" khong an vao menu vua mo.
+            er.l();
+            er.q();
             er.t.a(vector, 2, "HSO Mod", false, null);
         } catch (Throwable t) {
             HsoLog.e("menu show: " + t);
@@ -107,19 +110,23 @@ public final class HsoMenu extends ez {
 
             t vector = new t("HsoGoMapList");
             if (mapPage > 0) {
-                vector.a(new eo("<< Trang truoc", 291, INSTANCE));
+                vector.a(new eo("<< Trang truoc", 90, INSTANCE));
             }
+            int slot = 0;
             for (int i = start; i < end; ++i) {
                 String name = HsoMapGraph.name(i);
-                if (name == null || name.length() == 0) {
-                    continue;
+                if (name != null && name.length() > 0) {
+                    // id 100+slot (byte-safe); map id truyen qua arg (byte).
+                    vector.a(new eo("[" + i + "] " + name, 100 + slot, i, INSTANCE));
                 }
-                vector.a(new eo("[" + i + "] " + name, 300 + i, INSTANCE));
+                ++slot;
             }
             if (end < HsoMapGraph.N) {
-                vector.a(new eo("Trang sau >>", 290, INSTANCE));
+                vector.a(new eo("Trang sau >>", 91, INSTANCE));
             }
-            vector.a(new eo("Dong", 292, INSTANCE));
+            vector.a(new eo("Dong", 92, INSTANCE));
+            er.l();
+            er.q();
             er.t.a(vector, 2, "GoMap " + (mapPage + 1) + "/" + pages, false, null);
         } catch (Throwable t) {
             HsoLog.e("GoMap list: " + t);
@@ -212,21 +219,21 @@ public final class HsoMenu extends ez {
             } else if (id == 83) {
                 mapPage = 0;
                 showMapList();
-            } else if (id == 290) {
+            } else if (id == 91) {
                 int pages = (HsoMapGraph.N + MAP_PAGE - 1) / MAP_PAGE;
                 if (mapPage + 1 < pages) {
                     ++mapPage;
                 }
                 showMapList();
-            } else if (id == 291) {
+            } else if (id == 90) {
                 if (mapPage > 0) {
                     --mapPage;
                 }
                 showMapList();
-            } else if (id == 292) {
+            } else if (id == 92) {
                 er.t.k();
-            } else if (id >= 300 && id < 300 + HsoMapGraph.N) {
-                HsoAutoFarm.setGoMapTarget(id - 300);
+            } else if (id >= 100 && id < 100 + MAP_PAGE) {
+                HsoAutoFarm.setGoMapTarget(arg);
                 er.t.k();
             } else if (id == 79) {
                 er.c(HsoLog.tail(1200), new eo(fr.ac, -1));
