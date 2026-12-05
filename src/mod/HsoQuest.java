@@ -14,6 +14,7 @@ public final class HsoQuest {
     private static long lastMenuAt;
     private static long lastNoNpcLog;
     private static long lastNpcListLog;
+    private static int lastMatchedId = -1;
     private static boolean clickedQuest;
     private static String lastMenuSig;
     private static String actedSig;
@@ -50,7 +51,8 @@ public final class HsoQuest {
             }
             int bx = s.npcX[npc];
             int by = s.npcY[npc];
-            if (now - lastNpcListLog > 10000L) {
+            if (s.npcId[npc] != lastMatchedId || now - lastNpcListLog > 15000L) {
+                lastMatchedId = s.npcId[npc];
                 lastNpcListLog = now;
                 HsoLog.i("NV bang: thay NPC id=" + s.npcId[npc] + " cq=" + s.npcCq[npc]
                         + " ten=\"" + s.npcName[npc] + "\" pos=(" + bx + "," + by + ") d="
@@ -103,11 +105,7 @@ public final class HsoQuest {
             if (!(o instanceof eo)) {
                 continue;
             }
-            String label = ((eo)o).a;
-            if (label == null) {
-                continue;
-            }
-            String low = label.toLowerCase();
+            String low = labelOf((eo)o).toLowerCase();
             if (low.indexOf("nhi") >= 0 || low.indexOf("bang") >= 0
                     || low.indexOf("nhi\u1ec7m") >= 0) {
                 return true;
@@ -116,13 +114,22 @@ public final class HsoQuest {
         return false;
     }
 
+    /** Nhan hien thi cua 1 muc (co the nam o a hoac b). */
+    private static String labelOf(eo it) {
+        String s = it.a == null ? "" : it.a;
+        if (it.b != null && it.b.length() > 0) {
+            s = s + "|" + it.b;
+        }
+        return s;
+    }
+
     private static void handleMenu(t items, long now) {
         int n = items.a();
         StringBuffer sb = new StringBuffer();
         for (int i = 0; i < n; ++i) {
             Object o = items.a(i);
             if (o instanceof eo) {
-                sb.append(" [").append(((eo)o).f).append("]").append(((eo)o).a);
+                sb.append(" [").append(((eo)o).f).append("]").append(labelOf((eo)o));
             }
         }
         String sig = sb.toString();
@@ -169,11 +176,7 @@ public final class HsoQuest {
             if (!(o instanceof eo)) {
                 continue;
             }
-            String label = ((eo)o).a;
-            if (label == null) {
-                continue;
-            }
-            String low = label.toLowerCase();
+            String low = labelOf((eo)o).toLowerCase();
             for (int k = 0; k < keys.length; ++k) {
                 if (low.indexOf(keys[k]) >= 0) {
                     return i;
