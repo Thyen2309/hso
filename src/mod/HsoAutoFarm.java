@@ -98,9 +98,18 @@ public final class HsoAutoFarm {
         pendingDest = -1;
         deadSince = 0L;
         reviveTries = 0;
+        // Reset toan bo state lien quan doi khu
+        zoneSwitching = false;
+        zoneSwitchFrom = -1;
+        zoneSwitchAt = 0L;
+        needZoneSince = 0L;
+        zoneTalkTries = 0;
+        zoneBoardValid = false;
+        zoneBoardX = -1;
+        zoneBoardY = -1;
         gobackActive = manualOn && spot != null;
         HsoCombat.reset();
-        HsoLog.i("AUTO LOGIN: reset state mod, se tiep tuc sau khi vao game");
+        HsoLog.i("AUTO LOGIN: reset state mod (khu=" + (spot != null ? spot.channel : -1) + "), se tiep tuc sau khi vao game");
     }
 
     /** Chon map dich tu menu GoMap; bat dau di bo bang do thi map. */

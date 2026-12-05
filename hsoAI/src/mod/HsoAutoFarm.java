@@ -84,10 +84,19 @@ public final class HsoAutoFarm {
         pendingDest = -1;
         deadSince = 0L;
         reviveTries = 0;
+        // Reset toan bo state lien quan doi khu
+        zoneSwitching = false;
+        zoneSwitchFrom = -1;
+        zoneSwitchAt = 0L;
+        needZoneSince = 0L;
+        zoneTalkTries = 0;
+        zoneBoardValid = false;
+        zoneBoardX = -1;
+        zoneBoardY = -1;
         gobackActive = manualOn && spot != null;
         HsoCombat.reset();
         HsoApi.emit(HsoEvent.STATE, "reconnect", "reset state mod");
-        HsoLog.i("AUTO LOGIN: reset state mod, se tiep tuc sau khi vao game");
+        HsoLog.i("AUTO LOGIN: reset state mod (khu=" + (spot != null ? spot.channel : -1) + "), se tiep tuc sau khi vao game");
     }
 
     /** Nut "Luu diem: Bat/Tat": bat = luu map + vi tri + KHU + bat quay ve; tat = bo diem. */
