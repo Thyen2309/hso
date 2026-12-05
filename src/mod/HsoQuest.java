@@ -14,6 +14,7 @@ public final class HsoQuest {
     private static long lastMenuAt;
     private static boolean clickedQuest;
     private static String lastMenuSig;
+    private static String actedSig;
 
     private HsoQuest() {
     }
@@ -74,6 +75,15 @@ public final class HsoQuest {
             lastMenuSig = sig;
             HsoLog.i("NV bang menu:" + sig);
         }
+        // Bo qua menu cua chinh mod (co "Goback"/"GoMap"/"Xem log"/"Auto ...").
+        {
+            String low = sig.toLowerCase();
+            if (low.indexOf("goback") >= 0 || low.indexOf("gomap") >= 0
+                    || low.indexOf("xem log") >= 0 || low.indexOf("auto nv bang") >= 0
+                    || low.indexOf("auto pet") >= 0 || low.indexOf("luu diem") >= 0) {
+                return;
+            }
+        }
         if (now - lastAct < 1200L) {
             return;
         }
@@ -81,21 +91,23 @@ public final class HsoQuest {
         int i1 = findItem(items, new String[]{"nhi", "nhiem", "nhi\u1ec7m"});
         if (i1 >= 0 && !clickedQuest) {
             clickedQuest = true;
+            actedSig = sig;
             lastAct = now;
             click(items, i1, "Nhiem vu");
             return;
         }
-        // 2) Cac muc "NV bang hoi"
+        // 2) Cac muc "NV bang hoi" (chi bam 1 lan cho moi menu).
         int i2 = findItem(items, new String[]{"bang", "nv bang", "san quai", "nguyen lieu"});
-        if (i2 >= 0) {
+        if (i2 >= 0 && !sig.equals(actedSig)) {
+            actedSig = sig;
             lastAct = now;
             click(items, i2, "NV bang");
-            // Sau khi bam 1 muc bang thi cho menu tiep.
             return;
         }
         // 3) Dong
         int i3 = findItem(items, new String[]{"dong", "\u0111\u00f3ng", "tro ve", "huy"});
-        if (i3 >= 0) {
+        if (i3 >= 0 && !sig.equals(actedSig)) {
+            actedSig = sig;
             lastAct = now;
             click(items, i3, "Dong");
         }
