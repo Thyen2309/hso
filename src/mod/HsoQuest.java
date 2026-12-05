@@ -12,6 +12,7 @@
 public final class HsoQuest {
     private static long lastAct;
     private static long lastMenuAt;
+    private static long lastNoNpcLog;
     private static boolean clickedQuest;
     private static String lastMenuSig;
     private static String actedSig;
@@ -37,6 +38,11 @@ public final class HsoQuest {
             }
             int npc = findBenjamin(s);
             if (npc < 0) {
+                if (now - lastNoNpcLog > 8000L) {
+                    lastNoNpcLog = now;
+                    HsoLog.i("NV bang: chua thay Benjamin o map " + s.mapId
+                            + " (co " + s.npcCount + " NPC). Dung gan Benjamin de bam.");
+                }
                 return false;
             }
             int bx = s.npcX[npc];
