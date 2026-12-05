@@ -45,12 +45,18 @@ public final class HsoQuest {
             if (s.loading || s.isDead || s.moving) {
                 return false;
             }
-            int npc = findBenjamin(s);
+            int qid = questNpcId();
+            int npc;
+            if (qid > 0) {
+                npc = findNpcById(s, qid);
+            } else {
+                npc = findBenjamin(s); // fallback: NV bang Benjamin
+            }
             if (npc < 0) {
                 if (now - lastNoNpcLog > 8000L) {
                     lastNoNpcLog = now;
-                    HsoLog.i("NV bang: chua thay Benjamin o map " + s.mapId
-                            + " (co " + s.npcCount + " NPC). Dung gan Benjamin de bam.");
+                    HsoLog.i("Auto NV: khong thay NPC nhiem vu (id=" + qid + ") o map " + s.mapId
+                            + " (co " + s.npcCount + " NPC). Can toi dung map cua NPC.");
                 }
                 return false;
             }
@@ -59,9 +65,8 @@ public final class HsoQuest {
             if (s.npcId[npc] != lastMatchedId || now - lastNpcListLog > 15000L) {
                 lastMatchedId = s.npcId[npc];
                 lastNpcListLog = now;
-                HsoLog.i("NV bang: thay NPC id=" + s.npcId[npc] + " cq=" + s.npcCq[npc]
-                        + " ten=\"" + s.npcName[npc] + "\" pos=(" + bx + "," + by + ") d="
-                        + HsoAdapter.dist(s.x, s.y, bx, by));
+                HsoLog.i("Auto NV: NPC id=" + s.npcId[npc] + " cq=" + s.npcCq[npc]
+                        + " ten=\"" + s.npcName[npc] + "\" NV=\"" + questName() + "\" pos=(" + bx + "," + by + ")");
                 dumpNpcs(s);
             }
             int d = HsoAdapter.dist(s.x, s.y, bx, by);
@@ -74,10 +79,9 @@ public final class HsoQuest {
                 return true;
             }
             lastAct = now;
-            HsoLog.i("NV bang: bam Benjamin id=" + s.npcId[npc] + " cq=" + s.npcCq[npc]
-                    + " ten=\"" + s.npcName[npc] + "\"");
+            HsoLog.i("Auto NV: bam NPC id=" + s.npcId[npc] + " ten=\"" + s.npcName[npc] + "\"");
             if (!HsoAutoFarm.talkNpcObj(s.npcId[npc])) {
-                HsoLog.i("NV bang: khong tim thay object NPC id=" + s.npcId[npc]);
+                HsoLog.i("Auto NV: khong tim thay object NPC id=" + s.npcId[npc]);
             }
             return true;
         } catch (Throwable t) {
@@ -149,7 +153,7 @@ public final class HsoQuest {
         {
             String low = sig.toLowerCase();
             if (low.indexOf("goback") >= 0 || low.indexOf("gomap") >= 0
-                    || low.indexOf("xem log") >= 0 || low.indexOf("auto nv bang") >= 0
+                    || low.indexOf("xem log") >= 0 || low.indexOf("auto nv") >= 0
                     || low.indexOf("auto pet") >= 0 || low.indexOf("luu diem") >= 0) {
                 return;
             }
@@ -165,6 +169,20 @@ public final class HsoQuest {
             lastAct = now;
             click(items, i1, "Nhiem vu");
             return;
+        }
+        // 1b) Bam dung ten nhiem vu dang theo doi (tong quat cho moi NV).
+        String qn = questName();
+        if (qn != null && qn.trim().length() >= 2) {
+            String qlow = qn.trim().toLowerCase();
+            int iq = findItem(items, new String[]{qlow});
+            if (iq >= 0 && !sig.equals(actedSig)) {
+                actedSig = sig;
+                lastAct = now;
+                nextTalkAt = now + 60000L;
+                click(items, iq, "NV: " + qn);
+                HsoLog.i("Auto NV: da bam NV \"" + qn + "\", nghi 60s de farm");
+                return;
+            }
         }
         // 2) Cac muc "NV bang hoi" (KHONG khop "Kho bang"/"Bang Hoi").
         int i2 = findItem(items, new String[]{"nv bang", "san quai", "nguyen lieu", "tim kiem",
@@ -222,6 +240,63 @@ public final class HsoQuest {
                     .append(s.npcX[i]).append(",").append(s.npcY[i]).append(")");
         }
         HsoLog.i("NV bang: NPC map " + s.mapId + ":" + sb.toString());
+    }
+
+    /** Id NPC cua nhiem vu dang theo doi / dang lam. */
+    private static int questNpcId() {
+        try {
+            if (cy.g != null && cy.g.R != null && cy.g.R.q > 0) {
+                return cy.g.R.q;
+            }
+            if (bl.k != null && bl.k.a() > 0) {
+                bl q = (bl)bl.k.a(0);
+                if (q.q > 0) {
+                    return q.q;
+                }
+            }
+            if (bl.l != null && bl.l.a() > 0) {
+                bl q = (bl)bl.l.a(0);
+                if (q.q > 0) {
+                    return q.q;
+                }
+            }
+        } catch (Throwable t) {
+            // ignore
+        }
+        return -1;
+    }
+
+    /** Ten nhiem vu dang theo doi / dang lam (de bam dung muc trong menu). */
+    private static String questName() {
+        try {
+            if (cy.g != null && cy.g.R != null && cy.g.R.u != null) {
+                return cy.g.R.u;
+            }
+            if (bl.k != null && bl.k.a() > 0) {
+                bl q = (bl)bl.k.a(0);
+                if (q.u != null) {
+                    return q.u;
+                }
+            }
+            if (bl.l != null && bl.l.a() > 0) {
+                bl q = (bl)bl.l.a(0);
+                if (q.u != null) {
+                    return q.u;
+                }
+            }
+        } catch (Throwable t) {
+            // ignore
+        }
+        return null;
+    }
+
+    private static int findNpcById(HsoState s, int id) {
+        for (int i = 0; i < s.npcCount; ++i) {
+            if (s.npcId[i] == id) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     /** Tim NPC ten chua "benjam". */
