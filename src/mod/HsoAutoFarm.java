@@ -61,6 +61,8 @@ public final class HsoAutoFarm {
     private static long deathWindowStart;
     private static int deathCount;
     private static boolean autoWasOn;
+    /** Mod dang tam tat Auto de tu di (khong cap nhat autoWasOn trong luc nay). */
+    private static boolean navAutoOff;
 
     private HsoAutoFarm() {
     }
@@ -74,6 +76,7 @@ public final class HsoAutoFarm {
             gobackActive = false;
             pendingDest = -1;
             ADAPTER.stopMoving();
+            HsoAutoFarm.resumeAuto();
         } else if (!spotEnabled) {
             // Goback bat va chua khoa diem -> se tu luu lai diem hien tai.
             spot = null;
@@ -321,6 +324,7 @@ public final class HsoAutoFarm {
             } else if (n2 == 4) {
                 HsoLog.i("TODO HEAL hp=" + hsoState.hp + "/" + hsoState.hpMax);
             } else if (n2 == 5) {
+                HsoAutoFarm.resumeAuto();
                 HsoCombat.tick(hsoState, l2);
             }
         }
@@ -383,7 +387,9 @@ public final class HsoAutoFarm {
             lastAliveX = hsoState.x;
             lastAliveY = hsoState.y;
             lastAliveChannel = hsoState.channel;
-            autoWasOn = hsoState.autoOn;
+            if (!navAutoOff) {
+                autoWasOn = hsoState.autoOn;
+            }
         }
         lastPortalCount = hsoState.portalCount;
         for (int i2 = 0; i2 < hsoState.portalCount && i2 < lastPortalX.length; ++i2) {
@@ -517,6 +523,7 @@ public final class HsoAutoFarm {
             int d = HsoAdapter.dist(hsoState.x, hsoState.y, bx, by);
             if (d > 40) {
                 // Phai toi gan bang moi doi khu duoc.
+                HsoAutoFarm.navDisableAuto();
                 ADAPTER.moveTo(bx, by);
                 HsoLog.i("di toi bang khu (" + bx + "," + by + ") d=" + d);
                 return;
@@ -634,6 +641,7 @@ public final class HsoAutoFarm {
     }
 
     private static void resumeAuto() {
+        navAutoOff = false;
         try {
             if (autoWasOn && cm.p < 0) {
                 cm.p = 0;
@@ -643,6 +651,15 @@ public final class HsoAutoFarm {
         }
         catch (Throwable throwable) {
             HsoLog.e("resumeAuto: " + throwable);
+        }
+    }
+
+    /** Tam tat Auto de mod tu di (nho lai trang thai de bat lai sau). */
+    private static void navDisableAuto() {
+        if (!navAutoOff) {
+            navAutoOff = true;
+            ADAPTER.disableGameAuto();
+            HsoLog.i("Auto cua game: TAM TAT de mod tu di");
         }
     }
 
@@ -671,6 +688,7 @@ public final class HsoAutoFarm {
                             py = hsoState.portalY[i];
                         }
                     }
+                    HsoAutoFarm.navDisableAuto();
                     boolean ok = ADAPTER.moveTo(px, py);
                     if (l2 - lastNoRouteLog > 5000L) {
                         lastNoRouteLog = l2;
@@ -706,6 +724,7 @@ public final class HsoAutoFarm {
             pendingPx = n3;
             pendingPy = n4;
             pendingSince = l2;
+            HsoAutoFarm.navDisableAuto();
             boolean bl5 = ADAPTER.moveTo(n3, n4);
             HsoLog.i("GO_MAP: map " + hsoState.mapId + " -> " + n2 + " (" + HsoMapGraph.name(n2) + ") qua cong (" + n3 + "," + n4 + ")" + (bl3 ? " [dang dung tai cong]" : "") + (bl5 ? "" : " [path=null, thu lai]"));
         }
@@ -749,6 +768,7 @@ public final class HsoAutoFarm {
     private static void doGoSpot(HsoState hsoState, long l2) {
         if (!hsoState.moving && l2 - lastMoveAt > 800L) {
             lastMoveAt = l2;
+            HsoAutoFarm.navDisableAuto();
             if (ADAPTER.moveTo(HsoAutoFarm.spot.x, HsoAutoFarm.spot.y)) {
                 moveFails = 0;
             } else if (++moveFails >= 3) {

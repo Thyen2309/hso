@@ -87,6 +87,10 @@ Lưu ý: map id **0** (Ngôi Làng Nhỏ) là map thật. Adapter nhận biết 
    (`HsoConfig.ARRIVE_RADIUS_PX`), không dùng bán kính farm 144px — tránh đứng lại
    ở bảng khu (bảng thường nằm trong bán kính 6 ô). Vào sát 40px mới trả quyền cho Auto.
    Lúc farm bình thường vẫn giữ bán kính 144px.
+8. **Tắt Auto của game khi đang tự đi**: lúc mod điều khiển di chuyển (goback / GO_MAP /
+   GO_SPOT / tới bảng khu) mod **tạm tắt Auto game** (`cm.p = -1`) để Auto không giành
+   kéo nhân vật đi theo quái; tới nơi (FARM) mới bật lại (`resumeAuto`, nhớ trạng thái cũ
+   qua `autoWasOn`/`navAutoOff`).
 
 > Qua map: hiện **bong bóng tin nhắn** trên đầu nhân vật (`cy.g.a(msg,true)`),
 > không còn mở hộp thông báo Ok mỗi lần đổi map.

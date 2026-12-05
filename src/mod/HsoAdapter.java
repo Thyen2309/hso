@@ -468,4 +468,20 @@ public final class HsoAdapter {
             HsoLog.i("re-bat Auto cua game");
         }
     }
+
+    /**
+     * Tat Auto cua game de mod tu dieu khien di chuyen (tranh Auto keo nhan vat
+     * di theo quai, khong di theo duong cua mod).
+     */
+    public void disableGameAuto() {
+        try {
+            if (cm.p > -1) {
+                cm.p = -1;
+                cm.fX = false;
+                HsoLog.i("tam tat Auto cua game de tu di");
+            }
+        } catch (Throwable t) {
+            HsoLog.e("disableGameAuto: " + t);
+        }
+    }
 }
