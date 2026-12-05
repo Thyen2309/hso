@@ -17,6 +17,7 @@ public final class HsoMenu extends ez {
     private static eo itemPetOn;
     private static eo itemPetColor;
     private static eo itemGoMap;
+    private static eo itemQuest;
     private static eo itemLog;
     private static boolean wantReopen;
     private static boolean reopenPet;
@@ -54,6 +55,9 @@ public final class HsoMenu extends ez {
         if (itemGoMap == null) {
             itemGoMap = new eo("GoMap", 83, INSTANCE);
         }
+        if (itemQuest == null) {
+            itemQuest = new eo("Auto NV bang", 86, INSTANCE);
+        }
         if (itemLog == null) {
             itemLog = new eo("Xem log HSO", 79, INSTANCE);
         }
@@ -66,12 +70,14 @@ public final class HsoMenu extends ez {
         itemCombat.a = combatLabel();
         itemLogin.a = loginLabel();
         itemPet.a = "Auto pet";
+        itemQuest.a = questLabel();
         vector.a(itemGoback);
         vector.a(itemSpot);
         vector.a(itemCombat);
         vector.a(itemLogin);
         vector.a(itemPet);
         vector.a(itemGoMap);
+        vector.a(itemQuest);
         vector.a(itemLog);
     }
 
@@ -199,6 +205,11 @@ public final class HsoMenu extends ez {
         }
     }
 
+    private static String questLabel() {
+        String state = HsoAutoFarm.guildQuestOn ? fr.db : fr.dc;
+        return "Auto NV bang: " + state;
+    }
+
     /** Xong 1 hanh dong menu -> xin mo lai menu khi hop thoai Ok dong. */
     private static void requestReopen() {
         wantReopen = true;
@@ -276,6 +287,11 @@ public final class HsoMenu extends ez {
                 itemPetColor.a = petColorLabel();
                 er.a(itemPetColor.a);
                 requestReopenPet();
+            } else if (id == 86) {
+                HsoAutoFarm.guildQuestOn = !HsoAutoFarm.guildQuestOn;
+                itemQuest.a = questLabel();
+                er.a(itemQuest.a);
+                requestReopen();
             } else if (id == 83) {
                 mapPage = 0;
                 showMapList();
@@ -312,7 +328,7 @@ public final class HsoMenu extends ez {
             HsoLog.i("menu selfTest ok: \"" + itemGoback.a + "\" / \"" + itemSpot.a
                     + "\" / \"" + itemCombat.a + "\" / \"" + itemLogin.a
                     + "\" / \"" + itemPet.a + "\" / \"" + itemGoMap.a
-                    + "\" / \"" + itemLog.a + "\" items=" + v.a());
+                    + "\" / \"" + itemQuest.a + "\" / \"" + itemLog.a + "\" items=" + v.a());
         } catch (Throwable t) {
             HsoLog.e("menu selfTest: " + t);
         }

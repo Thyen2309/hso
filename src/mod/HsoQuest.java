@@ -1,0 +1,149 @@
+/**
+ * Auto nhiem vu bang (Benjamin - Khu phia Tay):
+ *   - Khi o gan NPC ten "Benjamin" thi tu bam (talk).
+ *   - Khi menu/dialog cua game mo ra, tu bam cac muc theo tu khoa:
+ *       "nhi..."  -> muc "Nhiem vu"
+ *       "bang"    -> cac muc "NV bang hoi..."
+ *       "dong"/"tro ve" -> dong
+ *   - Ghi log tat ca muc menu de chinh tiep.
+ *
+ * Doc menu hien tai qua er.t.b (fn.b). Bam muc bang eo.a().
+ */
+public final class HsoQuest {
+    private static long lastAct;
+    private static long lastMenuAt;
+    private static boolean clickedQuest;
+    private static String lastMenuSig;
+
+    private HsoQuest() {
+    }
+
+    public static boolean tick(HsoState s, long now) {
+        if (!HsoAutoFarm.guildQuestOn) {
+            return false;
+        }
+        try {
+            if (er.t != null && er.t.b != null && er.t.b.a() > 0) {
+                lastMenuAt = now;
+                handleMenu(now);
+                return true;
+            }
+            if (clickedQuest && now - lastMenuAt > 3000L) {
+                clickedQuest = false;
+            }
+            if (s.loading || s.isDead || s.moving) {
+                return false;
+            }
+            int npc = findBenjamin(s);
+            if (npc < 0) {
+                return false;
+            }
+            int bx = s.npcX[npc];
+            int by = s.npcY[npc];
+            int d = HsoAdapter.dist(s.x, s.y, bx, by);
+            if (d > 40) {
+                HsoAutoFarm.questMoveTo(bx, by);
+                return true;
+            }
+            HsoAutoFarm.stopMove();
+            if (now - lastAct < 2500L) {
+                return true;
+            }
+            lastAct = now;
+            HsoLog.i("NV bang: bam Benjamin");
+            HsoAutoFarm.talkNpc(s.npcId[npc], s.npcCq[npc]);
+            return true;
+        } catch (Throwable t) {
+            HsoLog.e("NV bang: " + t);
+        }
+        return false;
+    }
+
+    private static void handleMenu(long now) {
+        t items = er.t.b;
+        int n = items.a();
+        StringBuffer sb = new StringBuffer();
+        for (int i = 0; i < n; ++i) {
+            Object o = items.a(i);
+            if (o instanceof eo) {
+                sb.append(" [").append(((eo)o).f).append("]").append(((eo)o).a);
+            }
+        }
+        String sig = sb.toString();
+        if (!sig.equals(lastMenuSig)) {
+            lastMenuSig = sig;
+            HsoLog.i("NV bang menu:" + sig);
+        }
+        if (now - lastAct < 1200L) {
+            return;
+        }
+        // 1) Muc "Nhiem vu"
+        int i1 = findItem(items, new String[]{"nhi", "nhiem", "nhi\u1ec7m"});
+        if (i1 >= 0 && !clickedQuest) {
+            clickedQuest = true;
+            lastAct = now;
+            click(items, i1, "Nhiem vu");
+            return;
+        }
+        // 2) Cac muc "NV bang hoi"
+        int i2 = findItem(items, new String[]{"bang", "nv bang", "san quai", "nguyen lieu"});
+        if (i2 >= 0) {
+            lastAct = now;
+            click(items, i2, "NV bang");
+            // Sau khi bam 1 muc bang thi cho menu tiep.
+            return;
+        }
+        // 3) Dong
+        int i3 = findItem(items, new String[]{"dong", "\u0111\u00f3ng", "tro ve", "huy"});
+        if (i3 >= 0) {
+            lastAct = now;
+            click(items, i3, "Dong");
+        }
+    }
+
+    private static int findItem(t items, String[] keys) {
+        int n = items.a();
+        for (int i = 0; i < n; ++i) {
+            Object o = items.a(i);
+            if (!(o instanceof eo)) {
+                continue;
+            }
+            String label = ((eo)o).a;
+            if (label == null) {
+                continue;
+            }
+            String low = label.toLowerCase();
+            for (int k = 0; k < keys.length; ++k) {
+                if (low.indexOf(keys[k]) >= 0) {
+                    return i;
+                }
+            }
+        }
+        return -1;
+    }
+
+    private static void click(t items, int i, String what) {
+        try {
+            eo it = (eo)items.a(i);
+            HsoLog.i("NV bang: bam \"" + it.a + "\" (" + what + ")");
+            it.a();
+        } catch (Throwable t) {
+            HsoLog.e("NV bang click: " + t);
+        }
+    }
+
+    /** Tim NPC ten chua "benjam". */
+    private static int findBenjamin(HsoState s) {
+        for (int i = 0; i < s.npcCount; ++i) {
+            String nm = s.npcName[i];
+            if (nm == null) {
+                continue;
+            }
+            String low = nm.toLowerCase();
+            if (low.indexOf("benjam") >= 0) {
+                return i;
+            }
+        }
+        return -1;
+    }
+}

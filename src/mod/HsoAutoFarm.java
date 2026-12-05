@@ -11,6 +11,8 @@ public final class HsoAutoFarm {
     /** Auto cho pet an: bat/tat rieng, va mau do rieng. */
     public static boolean petFeedOn;
     public static int petFeedColor = 1; // 1 xanh, 2 vang, 3 tim, 4 cam
+    /** Auto nhiem vu bang (Benjamin): tu bam hoi thoai chon nhiem vu bang. */
+    public static boolean guildQuestOn;
     /** GoMap: map dich duoc chon trong menu (>=0 = dang di). */
     static int goMapTarget = -1;
     /** Sau khi toi GoMap: tam dung Goback de khong quay lai farm cu. */
@@ -218,6 +220,9 @@ public final class HsoAutoFarm {
             HsoMenu.tick(l2);
             if (!hsoState.isDead) {
                 HsoFeed.tick(l2);
+            }
+            if (HsoQuest.tick(hsoState, l2)) {
+                return;
             }
             HsoAutoFarm.onMapChanged(hsoState, l2);
             HsoAutoFarm.learnLiveEdges(hsoState);
@@ -662,6 +667,22 @@ public final class HsoAutoFarm {
             ADAPTER.disableGameAuto();
             HsoLog.i("Auto cua game: TAM TAT de mod tu di");
         }
+    }
+
+    /** Cho HsoQuest: bam NPC (cmd 20). */
+    static void talkNpc(int id, int cq) {
+        ADAPTER.talkTo(id, cq);
+    }
+
+    /** Cho HsoQuest: di toi (x,y) va tam tat Auto de khong bi keo di. */
+    static boolean questMoveTo(int x, int y) {
+        navDisableAuto();
+        return ADAPTER.moveTo(x, y);
+    }
+
+    /** Cho HsoQuest: dung di chuyen. */
+    static void stopMove() {
+        ADAPTER.stopMoving();
     }
 
     private static void doGoTo(HsoState hsoState, long l2, int targetMap) {
