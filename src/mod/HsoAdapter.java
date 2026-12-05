@@ -78,6 +78,34 @@ public final class HsoAdapter {
         }
     }
 
+    /**
+     * Mo hoi thoai NPC dung nhu click: goi ac() cua object NPC.
+     * Lop by.ac() se build menu "Bang Hoi / Nhiem vu ..." (server options).
+     */
+    public boolean talkNpcObj(int id) {
+        try {
+            t all = cy.k;
+            if (all == null) {
+                return false;
+            }
+            for (int i = 0; i < all.a(); ++i) {
+                Object o = all.a(i);
+                if (!(o instanceof bj)) {
+                    continue;
+                }
+                bj b = (bj)o;
+                if (b.cP == id && b.cQ == 2) {
+                    HsoLog.i("talkNpcObj id=" + id + " ten=\"" + b.cX + "\"");
+                    b.ac();
+                    return true;
+                }
+            }
+        } catch (Throwable t) {
+            HsoLog.e("talkNpcObj: " + t);
+        }
+        return false;
+    }
+
     private void readPortals(HsoState s) {
         t list = ge.j;
         if (list == null) {

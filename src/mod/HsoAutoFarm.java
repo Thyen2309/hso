@@ -669,9 +669,9 @@ public final class HsoAutoFarm {
         }
     }
 
-    /** Cho HsoQuest: bam NPC (cmd 20). */
-    static void talkNpc(int id, int cq) {
-        ADAPTER.talkTo(id, cq);
+    /** Cho HsoQuest: mo hoi thoai NPC bang ac() (giong click). */
+    static boolean talkNpcObj(int id) {
+        return ADAPTER.talkNpcObj(id);
     }
 
     /** Cho HsoQuest: di toi (x,y) va tam tat Auto de khong bi keo di. */

@@ -71,7 +71,9 @@ public final class HsoQuest {
             lastAct = now;
             HsoLog.i("NV bang: bam Benjamin id=" + s.npcId[npc] + " cq=" + s.npcCq[npc]
                     + " ten=\"" + s.npcName[npc] + "\"");
-            HsoAutoFarm.talkNpc(s.npcId[npc], s.npcCq[npc]);
+            if (!HsoAutoFarm.talkNpcObj(s.npcId[npc])) {
+                HsoLog.i("NV bang: khong tim thay object NPC id=" + s.npcId[npc]);
+            }
             return true;
         } catch (Throwable t) {
             HsoLog.e("NV bang: " + t);
