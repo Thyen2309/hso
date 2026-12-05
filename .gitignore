@@ -1,0 +1,8 @@
+# Build artifacts
+build/
+work/
+tools/desk/*.class
+*.class
+
+# Local test outputs
+*.log
