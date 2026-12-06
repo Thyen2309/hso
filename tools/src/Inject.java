@@ -67,6 +67,10 @@ public class Inject {
                 } else if ("en.class".equals(e.getName())) {
                     data = patchSkillMenu(data);
                     System.out.println("patched en.class (skill hotkey slots)");
+                } else if ("dh.class".equals(e.getName())) {
+                    data = patchDhHotbar(data);
+                    data = patchDhHotbarPos(data);
+                    System.out.println("patched dh.class (hotbar 6 slots + pos shift)");
                 }
                 int mi = modNames.indexOf(e.getName());
                 if (mi >= 0) {
@@ -197,7 +201,7 @@ public class Inject {
         return cw.toByteArray();
     }
 
-    /** Mo rong vung cham thanh skill ngoai game: 5 * an -> 7 * an. */
+    /** Mo rong vung cham thanh skill ngoai game: 5 * an -> 6 * an. */
     private static byte[] patchDhHotbar(byte[] data) {
         ClassReader cr = new ClassReader(data);
         ClassWriter cw = new ClassWriter(cr, ClassWriter.COMPUTE_MAXS);
@@ -219,6 +223,55 @@ public class Inject {
                                 return;
                             }
                             super.visitIntInsn(opcode, operand);
+                        }
+                    };
+                }
+                return mv;
+            }
+        };
+        cr.accept(cv, 0);
+        return cw.toByteArray();
+    }
+
+    /** Dich chuyen thanh skill trai 1 slot (32px) de 6 slot ko de len nut tab 1/2/3. */
+    private static byte[] patchDhHotbarPos(byte[] data) {
+        ClassReader cr = new ClassReader(data);
+        ClassWriter cw = new ClassWriter(cr, ClassWriter.COMPUTE_MAXS);
+        ClassVisitor cv = new ClassVisitor(Opcodes.ASM9, cw) {
+            public MethodVisitor visitMethod(int access, String name, String desc, String sig, String[] ex) {
+                MethodVisitor mv = super.visitMethod(access, name, desc, sig, ex);
+                // Patch dh.t() method - static initializer that sets ar = er.ae - an * 6
+                // Change to ar = er.ae - an * 7 (shift left 32px)
+                if ("t".equals(name) && "()V".equals(desc)) {
+                    return new MethodVisitor(Opcodes.ASM9, mv) {
+                        private boolean seenAn;
+                        private boolean seenAe;
+                        private boolean changed;
+                        public void visitFieldInsn(int opcode, String owner, String field, String d) {
+                            if (opcode == Opcodes.GETSTATIC && "dh".equals(owner) && "an".equals(field)) {
+                                seenAn = true;
+                            }
+                            if (opcode == Opcodes.GETSTATIC && "er".equals(owner) && "ae".equals(field)) {
+                                seenAe = true;
+                            }
+                            super.visitFieldInsn(opcode, owner, field, d);
+                        }
+                        public void visitIntInsn(int opcode, int operand) {
+                            // Look for BIPUSH 6 after loading er.ae and dh.an (the "6" in an * 6)
+                            if (!changed && seenAe && seenAn && opcode == Opcodes.BIPUSH && operand == 6) {
+                                super.visitIntInsn(Opcodes.BIPUSH, 7);
+                                changed = true;
+                                return;
+                            }
+                            super.visitIntInsn(opcode, operand);
+                        }
+                        public void visitVarInsn(int opcode, int var) {
+                            // Reset flags after the multiplication
+                            if (opcode == Opcodes.ISTORE) {
+                                seenAn = false;
+                                seenAe = false;
+                            }
+                            super.visitVarInsn(opcode, var);
                         }
                     };
                 }
