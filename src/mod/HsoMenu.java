@@ -60,7 +60,7 @@ public final class HsoMenu extends ez {
             itemGoMap = new eo("GoMap", 83, INSTANCE);
         }
         if (itemQuest == null) {
-            itemQuest = new eo("Auto NV", 86, INSTANCE);
+            itemQuest = new eo("Auto nhi\u1ec7m v\u1ee5 bang", 86, INSTANCE);
         }
         if (itemLog == null) {
             itemLog = new eo("Xem log HSO", 79, INSTANCE);
@@ -218,7 +218,7 @@ public final class HsoMenu extends ez {
 
     private static String questLabel() {
         String state = HsoAutoFarm.guildQuestOn ? fr.db : fr.dc;
-        return "Auto NV: " + state;
+        return "Auto nhi\u1ec7m v\u1ee5 bang: " + state;
     }
 
     /** Xong 1 hanh dong menu -> xin mo lai menu khi hop thoai Ok dong. */
@@ -308,6 +308,7 @@ public final class HsoMenu extends ez {
                 requestReopenPet();
             } else if (id == 86) {
                 HsoAutoFarm.guildQuestOn = !HsoAutoFarm.guildQuestOn;
+                HsoQuest.reset();
                 itemQuest.a = questLabel();
                 er.a(itemQuest.a);
                 requestReopen();

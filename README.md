@@ -28,10 +28,10 @@ File này đã chứa đầy đủ mod + tài nguyên game. Không cần copy th
   ở màn hình chọn nhân vật → tự chọn sau 3s; mất kết nối thì đăng nhập lại 12s/lần.
 - **Pet ăn**: tự cho pet ăn **trang bị** trong hành trang theo màu
   (Tắt / Xanh / Vàng / Tím / Cam). Chỉ ăn trang bị `+5` trở xuống, bỏ qua mề đay/đồ khoá.
-- **Auto NV**: đọc nhiệm vụ đang theo dõi / đang làm (`cy.g.R`, `bl.k`/`bl.l`) để lấy
-  **id NPC + tên nhiệm vụ** → tự đi tới NPC, mở hội thoại (`bj.ac()`), bấm "Nhiệm vụ"
-  và chọn đúng tên NV (không hardcode Benjamin). Nhận xong **nghỉ 60s** để auto farm
-  làm nhiệm vụ rồi quay lại trả. Tự bật chế độ farm + Auto của game (không cần Goback).
+- **Auto nhiệm vụ bang**: công tắc riêng, route về Khu phía Tây (map ID 34) tìm Benjamin rồi chỉ
+  xử lý quest gắn với NPC này; không dùng quest thường từ NPC khác. Kill objective dùng template
+  ID/tiến độ để tìm quái. Chưa hoàn
+  thiện objective vật phẩm và chưa xác minh end-to-end trong HERO.
 - **ESP / overlay**: chỉ đường tới điểm farm / bảng khu.
 
 ## Menu trong game
@@ -46,7 +46,7 @@ Trong game, góc **trên-phải HUD** có nút **`dt`** — bấm vào để m�
 | `Tu danh: Bật/Tắt` | Tự đánh + dùng skill |
 | `Auto login: Bật/Tắt` | Tự đăng nhập lại khi văng |
 | `Pet an: Tắt/Xanh/Vàng/Tím/Cam` | Tự cho pet ăn trang bị theo màu |
-| `Auto NV: Bật/Tắt` | Tự nhận/trả nhiệm vụ (đọc NV đang theo dõi để tới đúng NPC) |
+| `Auto nhiệm vụ bang: Bật/Tắt` | Tự nhận/làm/trả quest gắn với NPC Benjamin |
 | `GoMap` | Chọn map → tự đi bộ tới map đó |
 | `Xem log HSO` | Xem log gần đây |
 
@@ -110,6 +110,24 @@ Cập nhật gần nhất: **2026-12-06**.
   gốc đã biết chạy được; sau đó nạp lại và xác nhận thấy **đúng 6 ô** trong game.
 - Không đánh dấu hoàn tất cho tới khi vào được game, chụp được 6 ô và xác nhận ô thứ 6 nhận chạm.
 
+### Auto nhiệm vụ bang — trạng thái hiện tại
+- Công tắc riêng `Auto nhiệm vụ bang: Bật/Tắt`; bật không bật Goback/farm chung.
+- Quest đang làm/đã hoàn thành chỉ được nhận diện khi `bl.o` khớp ID Benjamin; quest chờ nhận dùng
+  `bl.p`. Không đọc `cy.g.R` hay quest list chung làm bằng chứng là nhiệm vụ bang.
+- Menu chỉ được tự xử lý khi item do NPC object `by` của Benjamin tạo ra hoặc là quest `bl` gắn
+  với Benjamin. Menu thường/dialog không liên quan bị bỏ qua.
+- Trang mô tả quest dùng action `eo.f == 0` để sang trang và `eo.f == 1` để nhận. Mod bấm theo
+  action ID và chỉ khi quest đang chờ nhận được gắn với Benjamin.
+- Hộp thoại mở đầu được nhận diện thêm qua context `fn.G` (NPC ID), `fn.I == 2`; nút Nhiệm vụ
+  được kích hoạt theo action ID `5`, có log xác nhận.
+- Khu phía Tây có map ID `34` trong bảng `fr.hK`, dùng làm đích đầu tiên để tìm Benjamin. Kill
+  objective (`m == 1`) lọc theo `bl.D/E/F`, dùng map graph nếu nội dung quest nêu duy nhất map.
+- **Chưa hoàn tất end-to-end:** chưa hỗ trợ objective vật phẩm, đầy túi/hết lượt hay mất kết nối. Chưa test
+  được trong HERO do lỗi nạp MIDlet đã ghi ở trên.
+  luồng nhận/trả thưởng trên HERO. Mất kết nối đang do `HsoReconnect` quản lý chung, chưa test cùng quest.
+- Tài liệu người dùng gửi là gợi ý thiết kế. Chưa lấy các giá trị giả định như ID NPC/map hay cú pháp
+  menu trong ví dụ làm hằng số của game; cần log thực tế để hoàn thiện các nhánh còn thiếu.
+
 ### Cách tiếp tục
 1. Đọc mục này, `AI_HANDOFF.md`, và `NOTES.md` trước khi sửa.
 2. Kiểm tra lỗi khởi chạy từ HERO bằng log/stack trace; ảnh hiện có chỉ cho biết tên MIDlet.
@@ -121,10 +139,9 @@ Cập nhật gần nhất: **2026-12-06**.
 
 ### Đã xong
 - Goback, GoMap (đồ thị map + RMS), Lưu điểm, Tự đánh + skill, Auto login, Pet ăn theo màu.
-- **Auto NV (tổng quát)**: không còn hardcode Benjamin. Đọc NV đang theo dõi (`cy.g.R`)
-  hoặc NV đang làm (`bl.k`/`bl.l`) → lấy `q` (id NPC) + `u` (tên NV) → tới NPC,
-  gọi `bj.ac()` để mở đúng hội thoại NPC, bấm "Nhiệm vụ" → chọn mục trùng tên NV.
-  Nhận xong nghỉ 60s để farm làm NV; tự bật farm + Auto game.
+- **Auto NV (đang mở rộng)**: state machine `ACCEPT/WORK/RETURN/RECOVER`; dùng `bl.D/E/F`
+  theo dõi objective, target quái theo template, parse map duy nhất từ mô tả và dùng route BFS.
+  Chưa xác nhận luồng nhận/trả thưởng thực tế trong HERO.
 - Sửa lỗi bấm nhầm **"Kho bang"**: chỉ bấm mục có "NV bang"/"săn quái"/"nguyên liệu"/"tìm kiếm",
   bỏ qua mục có chữ "kho".
 - Build 1 file: `release/KnightOnline_v404.jar` (tự cập nhật sau mỗi lần build).

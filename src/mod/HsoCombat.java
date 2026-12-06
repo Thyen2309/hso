@@ -69,6 +69,10 @@ public final class HsoCombat {
         if (b.cQ != 1 && (!specialOn || !(b.cQ == 0 && me.e(b)))) {
             return false;
         }
+        if (b.cQ == 1 && HsoAutoFarm.guildQuestOn && b instanceof bi
+                && !HsoQuest.isRequiredMonster(((bi)b).y)) {
+            return false;
+        }
         return HsoAdapter.dist(me.bg, me.bh, b.bg, b.bh) <= 320;
     }
 
@@ -89,6 +93,10 @@ public final class HsoCombat {
                 continue;
             }
             if (b.cQ != 1 && (!specialOn || !(b.cQ == 0 && me.e(b)))) {
+                continue;
+            }
+            if (b.cQ == 1 && HsoAutoFarm.guildQuestOn && b instanceof bi
+                    && !HsoQuest.isRequiredMonster(((bi)b).y)) {
                 continue;
             }
             int d = HsoAdapter.dist(me.bg, me.bh, b.bg, b.bh);

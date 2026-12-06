@@ -15,6 +15,8 @@ public final class HsoAutoFarm {
     public static boolean guildQuestOn;
     /** GoMap: map dich duoc chon trong menu (>=0 = dang di). */
     static int goMapTarget = -1;
+    /** Distinguish a quest-owned route from a user-selected GoMap route. */
+    private static int questRouteTarget = -1;
     /** Sau khi toi GoMap: tam dung Goback de khong quay lai farm cu. */
     static boolean goMapHold;
     static HsoSpot spot;
@@ -131,6 +133,7 @@ public final class HsoAutoFarm {
                 return;
             }
             goMapTarget = mapId;
+            questRouteTarget = -1;
             goMapHold = false;
             pendingDest = -1;
             lastPortalMove = 0L;
@@ -148,6 +151,7 @@ public final class HsoAutoFarm {
         ADAPTER.stopMoving();
         ADAPTER.say("Da toi: " + name);
         goMapTarget = -1;
+        questRouteTarget = -1;
         if (manualOn && !spotEnabled) {
             // Goback dang bat, chua khoa diem: coi day la bai farm moi.
             spot = new HsoSpot(s.mapId, s.x, s.y, s.channel);
@@ -186,6 +190,7 @@ public final class HsoAutoFarm {
         spotManual = true;
         spotEnabled = true;
         goMapTarget = -1;
+        questRouteTarget = -1;
         goMapHold = false;
         gobackActive = false;
         pendingDest = -1;
@@ -268,8 +273,8 @@ public final class HsoAutoFarm {
             HsoAutoFarm.onMapChanged(hsoState, l2);
             HsoAutoFarm.learnLiveEdges(hsoState);
             HsoAutoFarm.snapshot(hsoState);
-            // Chi chay khi Goback hoac Auto NV bang duoc bat.
-            boolean bl2 = manualOn || guildQuestOn;
+            // Auto nhiem vu bang co state machine rieng; khong duoc bat Goback/farm chung.
+            boolean bl2 = manualOn;
             if (bl2 && !started && !hsoState.isDead) {
                 started = true;
                 moveFails = 0;
@@ -729,6 +734,42 @@ public final class HsoAutoFarm {
     static boolean questMoveTo(int x, int y) {
         navDisableAuto();
         return ADAPTER.moveTo(x, y);
+    }
+
+    /** Start/continue map-graph navigation for a quest; normal tick owns the actual movement. */
+    static boolean questRouteToMap(int mapId) {
+        if (!HsoMapGraph.valid(mapId)) return false;
+        HsoState s = ADAPTER.readState();
+        if (!s.loading && s.mapId == mapId) return true;
+        if (goMapTarget != mapId) {
+            goMapTarget = mapId;
+            questRouteTarget = mapId;
+            goMapHold = false;
+            pendingDest = -1;
+            lastPortalMove = 0L;
+            HsoLog.i("Auto NV: BFS route map=" + mapId + " (" + HsoMapGraph.name(mapId) + ")");
+        }
+        return true;
+    }
+
+    static boolean questRouteActive(int mapId) {
+        return goMapTarget == mapId;
+    }
+
+    static void cancelQuestRoute() {
+        if (questRouteTarget >= 0 && goMapTarget == questRouteTarget) {
+            goMapTarget = -1;
+            goMapHold = false;
+            pendingDest = -1;
+            lastPortalMove = 0L;
+            ADAPTER.stopMoving();
+            resumeAuto();
+        }
+        questRouteTarget = -1;
+    }
+
+    static void questResumeAuto() {
+        resumeAuto();
     }
 
     /** Cho HsoQuest: dung di chuyen. */

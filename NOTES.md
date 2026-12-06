@@ -273,7 +273,15 @@ Khôi phục: copy `backup\snapshot_...\mod\*.java` đè `src\mod\`, rồi build
 
 Hướng dẫn chuyển máy: xem `README.md`. Chỉ chuyển `release\KnightOnline_v404.jar`.
 
-## Tiến trình gần nhất (2026-12-05, Auto NV)
+## Tiến trình Auto nhiệm vụ bang (2026-12-06)
+- Menu id 86 là công tắc riêng `Auto nhiệm vụ bang: Bật/Tắt`; bật nó không khởi chạy Goback/farm chung.
+- Quest đang làm/đã xong đối chiếu `bl.o == Benjamin ID`; quest chờ nhận đối chiếu `bl.p == Benjamin ID`. Menu phải thuộc NPC/quest Benjamin.
+- `fr.hK[34]` là Khu phía Tây, dùng làm đích route để tìm Benjamin rồi đọc ID NPC từ entity.
+- HsoQuest trả quyền tick để `HsoAutoFarm.tick()` thực hiện GoMap; kill objective `m == 1` lọc template `D`, số lượng `E`, tiến độ `F`.
+- Trang mô tả dùng `eo.f=0` để sang trang và `eo.f=1` để nhận; chỉ click quest có `p` trỏ Benjamin và `r==0` (đang chờ nhận).
+- Hộp thoại Benjamin nhận dạng bằng `fn.G` (NPC ID) và `fn.I==2`; action `eo.f=5` mở danh sách nhiệm vụ.
+- Build thành công, nhưng chưa chạy end-to-end trong HERO. Objective nhặt đồ, túi đầy/hết lượt và mất kết nối chưa xử lý. Lỗi MIDlet HERO vẫn đang mở ở README.
+## Lịch sử trước đó (2026-12-05, Auto NV)
 
 ### Cơ chế hội thoại NPC
 - NPC hội thoại (vd Benjamin) là lớp **`by`** (kế thừa `bj`). Menu "Bang Hội / Nhiệm vụ / Đóng"

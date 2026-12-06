@@ -78,6 +78,17 @@ Build sẽ: compile stub → compile `src\mod\*.java` → compile injector → c
   sửa nguyên nhân thật; sau khi vào game xác nhận hiển thị và chạm được ô 6. Không tuyên bố xong
   khi mới build hoặc verify lớp MIDlet.
 
+### Cập nhật 2026-12-06 — tách Auto nhiệm vụ bang
+- Menu item id 86 đổi tên thành `Auto nhiệm vụ bang: Bật/Tắt`; toggle gọi `HsoQuest.reset()`.
+- `guildQuestOn` không còn tham gia cờ `started` của Goback/farm chung.
+- `HsoQuest` lọc quest đang làm/đã xong theo `bl.o == Benjamin ID`, quest chờ nhận theo `bl.p == Benjamin ID`; menu phải gắn với NPC/quest Benjamin.
+- `fr.hK[34]` là Khu phía Tây; dùng map 34 làm đích tìm Benjamin rồi lấy ID NPC từ entity.
+- Khi HsoQuest đặt GoMap route, phải trả quyền để `HsoAutoFarm.tick()` tiếp tục điều hướng.
+- Sau khi chọn quest, `bl.c()` tạo action `eo.f=0` (trang kế) và `eo.f=1` (nhận). Bấm theo action
+  ID chỉ khi quest `bl.p` trỏ Benjamin và `bl.r==0` (đang chờ nhận).
+- Hộp thoại mở đầu nhận dạng thêm bằng `fn.G == Benjamin ID && fn.I == 2`; gọi item `eo.f=5` để mở
+  danh sách Nhiệm vụ, kèm log `Benjamin menu action=5`.
+- Build thành công và cập nhật `release\KnightOnline_v404.jar`. Chưa xác minh route/nhận quest end-to-end trong HERO; objective vật phẩm, túi đầy/hết lượt và mất kết nối chưa xử lý.
 1. **Sửa bug "chưa bật Goback đã tự quay về điểm cũ"**
    - Nguyên nhân: mod chạy ké theo Auto game (`manualOn || autoOn`), và `handleDeath` tự tạo
      `spot` từ vị trí sống cuối nên hồi sinh + goback dù chưa bật Goback.
