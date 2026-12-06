@@ -40,7 +40,7 @@ Hook (ASM, `tools/src/Inject.java`, idempotent):
 | Toạ độ map trên bản đồ thế giới | `dg.C[mapId]`, `dg.D[mapId]` |
 | Ảnh bản đồ thế giới | `x1/wm.png` |
 | Mục tiêu đang chọn | `cy.i` |
-| Skill bar | `cm.z[tab][slot]` (3×5), `cm.d` = tab, `fx.c==fx.f` = skill |
+| Skill bar | `cm.z[tab][slot]` (3×6 after `HsoSkillSlots.ensure()`), `cm.d` = tab, `fx.c==fx.f` = skill |
 | Dùng skill | `cy.g.a(slot, true)` |
 | Hành trang | `ax.ai` (vector `ax`) |
 | Túi pet | `ax.ak` (vector `ax`) |
@@ -128,7 +128,7 @@ Menu mod gồm:
 - `Lưu điểm: Bật/Tắt` — bật thì **khoá** điểm hiện tại (map + toạ độ + khu);
   tắt thì bỏ khoá (mod tự nhớ lại điểm đang đứng).
 - `Tự đánh: Bật/Tắt` (mặc định **Tắt**) — bật thì khi đứng yên ở bãi farm tự chọn quái
-  gần nhất và dùng lần lượt **tất cả skill** trên 3 tab thanh kỹ năng (kể cả đánh thường).
+  gần nhất và dùng lần lượt **tất cả skill** trên 3 tab thanh kỹ năng (kể cả đánh thường; tối đa 6 ô mỗi tab).
   Chỉ chạy khi `Goback` đang bật.
 - `Auto login: Bật/Tắt` (mặc định **Bật**) — tự đăng nhập lại khi bị văng server,
   mỗi lần cách nhau **12s**.

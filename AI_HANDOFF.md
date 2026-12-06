@@ -55,7 +55,7 @@ Build sẽ: compile stub → compile `src\mod\*.java` → compile injector → c
 | Xác nhận đổi khu | packet `U` set `ge.L`, teleport nhân vật |
 | NPC | `bj` với `cQ == 2`, tên ở `cX`; biển "khu" là NPC này |
 | Bảng khu (theo ảnh user) | biển gỗ ghi chữ **"khu"**; phải đứng gần mới bấm đổi được |
-| Skill bar | `cm.z[tab][slot]`, `tab` 0..2, `slot` 0..4 |
+| Skill bar | `cm.z[tab][slot]`, `tab` 0..2, `slot` 0..5 (6 slots after `HsoSkillSlots.ensure()`) |
 | Slot loại | `fx.c`: `fx.f`(=0)=skill, `fx.g`(=1)=bình, `fx.e`(=-1)=trống |
 | Tab đang chọn | `cm.d` |
 | Dùng skill/đánh | `cy.g.a(slot, true)` (giống bấm phím nóng; tự kiểm CD/MP/tầm) |
@@ -63,6 +63,20 @@ Build sẽ: compile stub → compile `src\mod\*.java` → compile injector → c
 | Hồi sinh | `cy.g.a(3,0)` về làng, `cy.g.a(1,0)` tại chỗ |
 
 ## 3. Lịch sử những gì đã làm (theo thứ tự)
+
+### Cập nhật 2026-12-06 — đang xử lý thanh 6 ô / HERO báo lỗi MIDlet
+- Nguồn build chính: `D:\hso\src\mod`, `D:\hso\tools\src\Inject.java`.
+- `HsoSkillSlots.ensure()` copy 5 ô cũ sang mảng 6 ô cho cả 3 tab; ô thứ sáu khởi tạo trống.
+- `HsoCombat` duyệt tối đa 6 slot. Injector đồng bộ hai menu gán phím (em/en) còn 6; đã bổ sung
+  trường hợp hạ hằng `BIPUSH 10` từ JAR đã patch trước đó về 6.
+- Build hiện tại thành công. `tools\verify-midlet.ps1` chạy với `-Xverify:all` và nạp được
+  `com.silverknight.TemMidlet`; kiểm tra này **không** thay thế kiểm thử trên HERO.
+- HERO hiển thị `Lỗi nạp game: com.silverknight.TemMidlet`; chưa có stack trace chi tiết và chưa
+  xác nhận vào được game / thấy đủ 6 ô. Harness constructor độc lập báo NPE tại MIDP `Displayable`
+  do chưa khởi tạo UI, nên không dùng lỗi harness này kết luận lỗi JAR.
+- Việc tiếp theo: đối chiếu JAR gốc với bản release trong cùng HERO, lấy log/stack lỗi khởi chạy,
+  sửa nguyên nhân thật; sau khi vào game xác nhận hiển thị và chạm được ô 6. Không tuyên bố xong
+  khi mới build hoặc verify lớp MIDlet.
 
 1. **Sửa bug "chưa bật Goback đã tự quay về điểm cũ"**
    - Nguyên nhân: mod chạy ké theo Auto game (`manualOn || autoOn`), và `handleDeath` tự tạo

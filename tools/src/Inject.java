@@ -61,6 +61,12 @@ public class Inject {
                 } else if ("cy.class".equals(e.getName())) {
                     data = patchMenu(data);
                     System.out.println("patched cy.class (menu)");
+                } else if ("em.class".equals(e.getName())) {
+                    data = patchHotkeyMenu(data);
+                    System.out.println("patched em.class (hotkey slots)");
+                } else if ("en.class".equals(e.getName())) {
+                    data = patchSkillMenu(data);
+                    System.out.println("patched en.class (skill hotkey slots)");
                 }
                 int mi = modNames.indexOf(e.getName());
                 if (mi >= 0) {
@@ -91,6 +97,136 @@ public class Inject {
             zip.close();
         }
         System.out.println("wrote " + out.getAbsolutePath());
+    }
+
+    /** Mo menu gan phim trong tui do len 6 slot de khop voi thanh skill. */
+    private static byte[] patchHotkeyMenu(byte[] data) {
+        ClassReader cr = new ClassReader(data);
+        ClassWriter cw = new ClassWriter(cr, ClassWriter.COMPUTE_MAXS);
+        ClassVisitor cv = new ClassVisitor(Opcodes.ASM9, cw) {
+            public MethodVisitor visitMethod(int access, String name, String desc, String sig, String[] ex) {
+                MethodVisitor mv = super.visitMethod(access, name, desc, sig, ex);
+                return new MethodVisitor(Opcodes.ASM9, mv) {
+                    private String lastString;
+                    private boolean armed;
+                    private boolean changed;
+
+                    public void visitLdcInsn(Object cst) {
+                        lastString = cst instanceof String ? (String)cst : null;
+                        if ("TabShopNew menu3".equals(lastString)) {
+                            armed = true;
+                        }
+                        super.visitLdcInsn(cst);
+                    }
+
+                    public void visitInsn(int opcode) {
+                        if (armed && !changed && opcode == Opcodes.ICONST_5) {
+                            super.visitIntInsn(Opcodes.BIPUSH, 6);
+                            changed = true;
+                            return;
+                        }
+                        super.visitInsn(opcode);
+                    }
+
+                    public void visitIntInsn(int opcode, int operand) {
+                        if (armed && !changed && opcode == Opcodes.BIPUSH && operand == 10) {
+                            super.visitIntInsn(Opcodes.BIPUSH, 6);
+                            changed = true;
+                            return;
+                        }
+                        if (armed && !changed && opcode == Opcodes.BIPUSH && operand == 5) {
+                            super.visitIntInsn(Opcodes.BIPUSH, 6);
+                            changed = true;
+                            return;
+                        }
+                        super.visitIntInsn(opcode, operand);
+                    }
+                };
+            }
+        };
+        cr.accept(cv, 0);
+        return cw.toByteArray();
+    }
+
+    /** Mo menu Set Hotkey cua cay ky nang len 6 slot. */
+    private static byte[] patchSkillMenu(byte[] data) {
+        ClassReader cr = new ClassReader(data);
+        ClassWriter cw = new ClassWriter(cr, ClassWriter.COMPUTE_MAXS);
+        ClassVisitor cv = new ClassVisitor(Opcodes.ASM9, cw) {
+            public MethodVisitor visitMethod(int access, String name, String desc, String sig, String[] ex) {
+                MethodVisitor mv = super.visitMethod(access, name, desc, sig, ex);
+                return new MethodVisitor(Opcodes.ASM9, mv) {
+                    private boolean armed;
+                    private boolean changed;
+
+                    public void visitLdcInsn(Object cst) {
+                        if (cst instanceof String && "TabSkillsNew menu".equals((String)cst)) {
+                            armed = true;
+                        }
+                        super.visitLdcInsn(cst);
+                    }
+
+                    public void visitFieldInsn(int opcode, String owner, String field, String fieldDesc) {
+                        if (opcode == Opcodes.GETSTATIC && "fr".equals(owner) && "ba".equals(field)) {
+                            armed = true;
+                        }
+                        super.visitFieldInsn(opcode, owner, field, fieldDesc);
+                    }
+
+                    public void visitInsn(int opcode) {
+                        if (armed && !changed && opcode == Opcodes.ICONST_5) {
+                            super.visitIntInsn(Opcodes.BIPUSH, 6);
+                            changed = true;
+                            return;
+                        }
+                        super.visitInsn(opcode);
+                    }
+
+                    public void visitIntInsn(int opcode, int operand) {
+                        if (armed && !changed && opcode == Opcodes.BIPUSH && operand == 10) {
+                            super.visitIntInsn(Opcodes.BIPUSH, 6);
+                            changed = true;
+                            return;
+                        }
+                        super.visitIntInsn(opcode, operand);
+                    }
+                };
+            }
+        };
+        cr.accept(cv, 0);
+        return cw.toByteArray();
+    }
+
+    /** Mo rong vung cham thanh skill ngoai game: 5 * an -> 7 * an. */
+    private static byte[] patchDhHotbar(byte[] data) {
+        ClassReader cr = new ClassReader(data);
+        ClassWriter cw = new ClassWriter(cr, ClassWriter.COMPUTE_MAXS);
+        ClassVisitor cv = new ClassVisitor(Opcodes.ASM9, cw) {
+            public MethodVisitor visitMethod(int access, String name, String desc, String sig, String[] ex) {
+                MethodVisitor mv = super.visitMethod(access, name, desc, sig, ex);
+                if ("a".equals(name) && "(Ln;)V".equals(desc)) {
+                    return new MethodVisitor(Opcodes.ASM9, mv) {
+                        private boolean seenBar;
+                        private boolean changed;
+                        public void visitFieldInsn(int opcode, String owner, String field, String d) {
+                            if (opcode == Opcodes.GETSTATIC && "cm".equals(owner) && "z".equals(field)) seenBar = true;
+                            super.visitFieldInsn(opcode, owner, field, d);
+                        }
+                        public void visitIntInsn(int opcode, int operand) {
+                            if (!changed && opcode == Opcodes.BIPUSH && operand == 5 && seenBar) {
+                                super.visitIntInsn(Opcodes.BIPUSH, 6);
+                                changed = true;
+                                return;
+                            }
+                            super.visitIntInsn(opcode, operand);
+                        }
+                    };
+                }
+                return mv;
+            }
+        };
+        cr.accept(cv, 0);
+        return cw.toByteArray();
     }
 
     // ---------- 1. hook frame ----------

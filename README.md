@@ -90,7 +90,34 @@ Khôi phục: copy `backup/snapshot_.../mod/*.java` đè `src/mod/` rồi build 
 
 ## Tiến trình phát triển (nhật ký)
 
-Cập nhật gần nhất: **2026-12-05**.
+Cập nhật gần nhất: **2026-12-06**.
+
+### Tiến trình hiện tại: thanh kỹ năng 6 ô và lỗi nạp HERO
+- Nguồn chính đang build nằm ở `D:\hso\src\mod` và `D:\hso\tools\src\Inject.java`.
+  Thư mục `hsoAI\` là nhánh/thử nghiệm riêng; đừng sửa nhầm rồi build bằng `build.ps1` ở root.
+- `HsoSkillSlots.ensure()` mở rộng 3 thanh `cm.z` thành **6 slot**; `HsoCombat` duyệt 6 slot.
+- Injector đã đồng bộ menu gán phím trong `em.class` và `en.class` xuống 6 slot. Với JAR cũ
+  đã bị patch thành 10, injector nhận diện hằng `BIPUSH 10` sau marker menu và đổi về 6.
+- Chạy `powershell -ExecutionPolicy Bypass -File .\tools\verify-midlet.ps1` để kiểm tra lớp MIDlet
+  có trong JAR và JVM 8 verify/load được. Hiện script chạy thành công.
+- Đã build bằng `powershell -ExecutionPolicy Bypass -File .\build.ps1`.
+  `release\KnightOnline_v404.jar` tồn tại, ZIP đọc được, có `com/silverknight/TemMidlet.class`
+  (class version 45), `HsoSkillSlots.class` và `HsoCombat.class`.
+- **Chưa xác nhận chạy được trong HERO:** emulator hiển thị `Lỗi nạp game: com.silverknight.TemMidlet`.
+  Một harness Java với `-Xverify:all` nạp/verify được lớp MIDlet; gọi constructor ngoài emulator
+  dừng ở NPE của `Displayable` vì harness không khởi tạo giao diện MIDP. Đây chưa phải bằng chứng
+  game chạy được hoặc lỗi HERO đã được sửa. Cần thu stack/log thật từ HERO hoặc đối chiếu một JAR
+  gốc đã biết chạy được; sau đó nạp lại và xác nhận thấy **đúng 6 ô** trong game.
+- Không đánh dấu hoàn tất cho tới khi vào được game, chụp được 6 ô và xác nhận ô thứ 6 nhận chạm.
+
+### Cách tiếp tục
+1. Đọc mục này, `AI_HANDOFF.md`, và `NOTES.md` trước khi sửa.
+2. Kiểm tra lỗi khởi chạy từ HERO bằng log/stack trace; ảnh hiện có chỉ cho biết tên MIDlet.
+   Xác minh JAR gốc với cùng emulator để tách lỗi emulator/đường dẫn khỏi lỗi patch.
+3. Sửa và build từ root (`D:\hso`). Sau build, kiểm tra ZIP/class; nạp đúng
+   `D:\hso\release\KnightOnline_v404.jar` vào tab game mới trong HERO.
+4. Kiểm tra màn hình game: 6 ô nhìn thấy, không bị nút đổi thanh che, chạm ô 6 dùng đúng skill.
+   Nếu lỗi lại, ghi log/stack và ảnh mới vào đây; không tuyên bố fix chỉ từ build thành công.
 
 ### Đã xong
 - Goback, GoMap (đồ thị map + RMS), Lưu điểm, Tự đánh + skill, Auto login, Pet ăn theo màu.

@@ -235,6 +235,7 @@ public final class HsoAutoFarm {
                 return;
             }
             HsoMapGraph.ensureLoaded();
+            HsoSkillSlots.ensure();
             HsoState hsoState = ADAPTER.readState();
             applyTestMarkers(hsoState);
             if (!selfTested) {
@@ -293,6 +294,10 @@ public final class HsoAutoFarm {
             if (hsoState.isDead) {
                 HsoAutoFarm.handleDeath(hsoState, l2);
                 return;
+            }
+            // Tan cong dac biet la tien ich mac dinh, chay doc lap voi Goback.
+            if (HsoCombat.specialOn) {
+                HsoCombat.tick(hsoState, l2);
             }
             if (deadSince != 0L) {
                 HsoLog.i("da hoi sinh | " + hsoState);
@@ -375,7 +380,9 @@ public final class HsoAutoFarm {
                     // Auto NV bang: dam bao Auto game bat de danh quai/nhat ngoc.
                     ADAPTER.enableGameAuto();
                 }
-                HsoCombat.tick(hsoState, l2);
+                if (!HsoCombat.specialOn) {
+                    HsoCombat.tick(hsoState, l2);
+                }
             }
         }
         catch (Throwable throwable) {

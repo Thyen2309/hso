@@ -12,6 +12,7 @@ public final class HsoMenu extends ez {
     private static eo itemGoback;
     private static eo itemSpot;
     private static eo itemCombat;
+    private static eo itemSpecial;
     private static eo itemLogin;
     private static eo itemPet;
     private static eo itemPetOn;
@@ -39,6 +40,9 @@ public final class HsoMenu extends ez {
         }
         if (itemCombat == null) {
             itemCombat = new eo("Tu danh", 80, INSTANCE);
+        }
+        if (itemSpecial == null) {
+            itemSpecial = new eo("Tan cong dac biet", 87, INSTANCE);
         }
         if (itemLogin == null) {
             itemLogin = new eo("Auto login", 81, INSTANCE);
@@ -68,12 +72,14 @@ public final class HsoMenu extends ez {
         itemGoback.a = gobackLabel();
         itemSpot.a = spotLabel();
         itemCombat.a = combatLabel();
+        itemSpecial.a = specialLabel();
         itemLogin.a = loginLabel();
         itemPet.a = "Auto pet";
         itemQuest.a = questLabel();
         vector.a(itemGoback);
         vector.a(itemSpot);
         vector.a(itemCombat);
+        vector.a(itemSpecial);
         vector.a(itemLogin);
         vector.a(itemPet);
         vector.a(itemGoMap);
@@ -186,6 +192,11 @@ public final class HsoMenu extends ez {
         return "Tu danh: " + state;
     }
 
+    private static String specialLabel() {
+        String state = HsoCombat.specialOn ? fr.db : fr.dc;
+        return "Tan cong DB: " + state;
+    }
+
     private static String loginLabel() {
         String state = HsoReconnect.enabled ? fr.db : fr.dc;
         return "Auto login: " + state;
@@ -265,6 +276,14 @@ public final class HsoMenu extends ez {
                 HsoAutoFarm.combatOn = !HsoAutoFarm.combatOn;
                 itemCombat.a = combatLabel();
                 er.a(itemCombat.a);
+                requestReopen();
+            } else if (id == 87) {
+                HsoCombat.specialOn = !HsoCombat.specialOn;
+                if (HsoCombat.specialOn) {
+                    HsoAutoFarm.combatOn = false;
+                }
+                itemSpecial.a = specialLabel();
+                er.a(itemSpecial.a);
                 requestReopen();
             } else if (id == 81) {
                 HsoReconnect.enabled = !HsoReconnect.enabled;

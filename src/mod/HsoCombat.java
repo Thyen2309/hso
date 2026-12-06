@@ -1,6 +1,6 @@
 /**
  * Tu danh khi dung yen: chon quai gan nhat va dung lan luot cac skill
- * tren thanh ky nang (3 tab x 5 o), giong nhu bam phim nong.
+ * tren thanh ky nang (3 tab x 6 o), theo cach mod mau goi skill cua game.
  *
  * Dua vao API cua game:
  *   cm.z[tab][slot]  -> o ky nang (fx.c == fx.f la skill, fx.e la o trong)
@@ -9,6 +9,8 @@
  *   cy.i             -> muc tieu hien tai
  */
 public final class HsoCombat {
+    /** Gui lenh danh truc tiep, khong chay chuoi animation cua player. */
+    public static boolean specialOn = true;
     private static long lastCastAt;
     private static long lastLog;
     private static int slot = -1;
@@ -26,15 +28,7 @@ public final class HsoCombat {
     }
 
     public static void tick(HsoState s, long now) {
-        if (!HsoAutoFarm.combatOn || s.isDead || s.moving) {
-            return;
-        }
-        if (HsoAutoFarm.spot == null || s.mapId != HsoAutoFarm.spot.mapId) {
-            return;
-        }
-        // Chi danh khi da o gan bai farm (tranh danh doc duong).
-        if (HsoAdapter.dist(s.x, s.y, HsoAutoFarm.spot.x, HsoAutoFarm.spot.y)
-                > HsoConfig.FARM_RADIUS_PX + 60) {
+        if ((!HsoAutoFarm.combatOn && !specialOn) || s.isDead) {
             return;
         }
         cm me = cy.g;
@@ -56,14 +50,23 @@ public final class HsoCombat {
             return;
         }
         lastCastAt = now;
-        castNext(me, now);
+        if (specialOn) {
+            specialCast(me, now);
+        } else {
+            castNext(me, now);
+        }
     }
 
     private static boolean validTarget(bj b, cm me) {
-        if (b == null || b.cQ != 1 || b.dg) {
+        if (b == null || b.dg || b == me) {
             return false;
         }
         if (b.db == 4 || b.bD <= 0) {
+            return false;
+        }
+        // Quái: cQ=1. Người chơi: cQ=0, chỉ nhận nếu game xác nhận là mục
+        // tiêu thù địch (khác cờ/chiến trường hoặc đang bật đồ sát).
+        if (b.cQ != 1 && (!specialOn || !(b.cQ == 0 && me.e(b)))) {
             return false;
         }
         return HsoAdapter.dist(me.bg, me.bh, b.bg, b.bh) <= 320;
@@ -82,7 +85,10 @@ public final class HsoCombat {
                 continue;
             }
             bj b = (bj)o;
-            if (b.cQ != 1 || b.dg || b.db == 4 || b.bD <= 0) {
+            if (b == me || b.dg || b.db == 4 || b.bD <= 0) {
+                continue;
+            }
+            if (b.cQ != 1 && (!specialOn || !(b.cQ == 0 && me.e(b)))) {
                 continue;
             }
             int d = HsoAdapter.dist(me.bg, me.bh, b.bg, b.bh);
@@ -96,9 +102,9 @@ public final class HsoCombat {
 
     /** Chon o ky nang ke tiep co skill (bo qua o trong / binh mau) va dung. */
     private static void castNext(cm me, long now) {
-        for (int tries = 0; tries < 15; ++tries) {
+        for (int tries = 0; tries < 30; ++tries) {
             ++slot;
-            if (slot >= 5) {
+            if (slot >= 6) {
                 slot = 0;
                 ++tab;
                 if (tab >= 3) {
@@ -125,6 +131,51 @@ public final class HsoCombat {
             if (now - lastLog > 2000L) {
                 lastLog = now;
                 HsoLog.i("combat: dung skill tab=" + tab + " slot=" + slot + " target=" + (cy.i == null ? "-" : ("" + cy.i.cP)));
+            }
+            return;
+        }
+    }
+
+    /**
+     * Gui truc tiep packet skill toi server. Khong goi me.a(slot, true), vi
+     * ham do khoi tao chuoi animation/di chuyen cua player.
+     */
+    private static void specialCast(cm me, long now) {
+        for (int tries = 0; tries < 30; ++tries) {
+            ++slot;
+            if (slot >= 6) {
+                slot = 0;
+                ++tab;
+                if (tab >= 3) {
+                    tab = 0;
+                }
+            }
+            fx[] bar = cm.z[tab];
+            if (bar == null || slot >= bar.length) {
+                continue;
+            }
+            fx f = bar[slot];
+            if (f == null || f.c != fx.f) {
+                continue;
+            }
+            try {
+                int oldTab = cm.d;
+                cm.d = tab;
+                try {
+                    // Dung API game giong mod mau: tu kiem tra skill, dich, tam va cooldown.
+                t targets = me.a(f.a, cy.i);
+                if (targets == null || targets.a() <= 0) continue;
+                gr.a().a(targets, (byte)f.a);
+                } finally {
+                    cm.d = oldTab;
+                }
+                if (now - lastLog > 2000L) {
+                    lastLog = now;
+                    HsoLog.i("combat special: slot=" + slot + " tab=" + tab + " target="
+                            + (cy.i == null ? "-" : ("" + cy.i.cP)));
+                }
+            } catch (Throwable t) {
+                HsoLog.e("combat special cast: " + t);
             }
             return;
         }

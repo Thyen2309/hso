@@ -14,6 +14,7 @@ public final class HsoOverlay {
     private static final int BTN_H = 20;
     private static final int BTN_MARGIN = 4;
     private static boolean pressed;
+    private static int pendingSkill = -1;
 
     private HsoOverlay() {
     }
@@ -140,6 +141,25 @@ public final class HsoOverlay {
         if (!inGame()) {
             return false;
         }
+        // Catch slot six separately; the original painter only lays out five
+        // slots and its tab switch occupies the next hit area.
+        try {
+            if (dh.ax && cm.z != null && cm.z[cm.d] != null) {
+                int top = dh.as + 11 - dh.an / 2;
+                int slot = (x - dh.ar + 11) / dh.an;
+                int left = dh.ar + 11 - dh.an / 2;
+                if (slot == 5 && x >= left + 5 * dh.an && x < left + 6 * dh.an
+                        && y >= top && y < top + dh.an && slot < cm.z[cm.d].length) {
+                    pendingSkill = slot;
+                    return true;
+                }
+                int switchX = left + 6 * dh.an;
+                if (x >= switchX && x < switchX + dh.an && y >= top && y < top + dh.an)
+                    return true;
+            }
+        } catch (Throwable t) {
+            pendingSkill = -1;
+        }
         if (inButton(x, y)) {
             pressed = true;
             HsoLog.i("HUD dt: bam nut menu");
@@ -151,6 +171,19 @@ public final class HsoOverlay {
 
     /** Canvas pointerReleased: mo menu mod neu tha tren nut. */
     public static boolean touchUp(int x, int y) {
+        if (pendingSkill >= 0) {
+            int s = pendingSkill;
+            pendingSkill = -1;
+            try {
+                if (cy.g != null && cm.z != null && cm.z[cm.d] != null
+                        && s < cm.z[cm.d].length) {
+                    cy.g.a(s, true);
+                }
+            } catch (Throwable t) {
+                HsoLog.e("skill bar slot " + s + ": " + t);
+            }
+            return true;
+        }
         if (!pressed) {
             return false;
         }
