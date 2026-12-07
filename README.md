@@ -44,9 +44,13 @@ Trong game, góc **trên-phải HUD** có nút **`dt`** — bấm vào để m�
 | `Goback: Bật/Tắt` | Bật mod goback + tự farm |
 | `Luu diem: Bật/Tắt` | Khoá / bỏ khoá điểm farm hiện tại |
 | `Tu danh: Bật/Tắt` | Tự đánh + dùng skill |
+| `Tan cong DB: Bật/Tắt` | Tấn công đặc biệt (gửi packet skill trực tiếp) |
+| `Danh nguoi choi: Bật/Tắt` | Cho Tấn công DB đánh cả người chơi (PK) khi mục tiêu gây sát thương được (mặc định Bật) |
 | `Auto login: Bật/Tắt` | Tự đăng nhập lại khi văng |
 | `Pet an: Tắt/Xanh/Vàng/Tím/Cam` | Tự cho pet ăn trang bị theo màu |
 | `Auto nhiệm vụ bang: Bật/Tắt` | Tự nhận/làm/trả quest gắn với NPC Benjamin |
+| `Auto Pho Ban` | Phó bản Ngã Tư Tử Thần: Free / Ngọc(5) / Free+Ngọc |
+| `Auto Me Cung: Bật/Tắt` | Tự chạy mê cung (map 105..115), dùng sao thành 241 |
 | `GoMap` | Chọn map → tự đi bộ tới map đó |
 | `Xem log HSO` | Xem log gần đây |
 
@@ -91,6 +95,30 @@ Khôi phục: copy `backup/snapshot_.../mod/*.java` đè `src/mod/` rồi build 
 ## Tiến trình phát triển (nhật ký)
 
 Cập nhật gần nhất: **2026-12-06**.
+
+### Auto Phó Bản — vừa tích hợp, cần kiểm thử trong game
+- Đã reverse engineer `DAO_HSO_COMPAT_x1_standalone.jar`, class `a.aS` và `a.AUTO`,
+  rồi thêm `src/mod/HsoDungeon.java` vào bản HSO hiện tại.
+- Menu HSO có mục `Auto Pho Ban`; các lựa chọn loại trừ nhau: Free, vào bằng 5 ngọc,
+  Free hoặc ngọc, và Tắt. Chế độ Free tự tắt nếu prompt báo phí ngọc để tránh tiêu ngọc ngoài ý muốn.
+- Trên map 1/33/34/67/69, mod đi tới tọa độ entry đã reverse engineer; nếu thấy NPC có tên
+  Phó chỉ huy thì tương tác qua object NPC. Tại entry map 1/34/69 dùng action packet của client HSO
+  `gr.a().a((short)-37, (byte)0, (byte)0)`, chỉ gọi khi ở gần tọa độ và đã hết cooldown.
+- Khi prompt vào phó bản hiện trong hộp thoại HSO, chỉ chọn nút xác nhận nếu nội dung khớp
+  Ngã Tư Tử Thần / Phí 5 ngọc. Không dùng bùa về làng khi map không nhận diện được.
+- Trong map 48 chọn quái sống gần mốc Thiên thạch và dùng luồng đánh đặc biệt hiện có;
+  nếu chưa thấy mốc thì tạm so khoảng cách từ vị trí người chơi và tiếp tục dò mốc ở các tick sau. Auto nhiệm vụ bang được nhường
+  quyền điều khiển khi Auto Phó Bản đang di chuyển.
+- Đã build `KnightOnline_v404.jar`, `dist/KnightOnline_mod.jar` và
+  `release/KnightOnline_v404.jar`; `tools/verify-midlet.ps1` xác nhận MIDlet load/verify thành công.
+- **Chưa kiểm thử end-to-end trong HERO/game.** Cần xác nhận NPC/action -37 mở đúng cổng ở từng map,
+  lựa chọn dialog có vào đúng phó bản, và target/combat map 48 hoạt động. DAO map 93 không được port
+  vì HSO build này chỉ có map graph 0..91. Nếu cổng map nào dùng tương tác khác, lấy log và map/NPC
+  thực tế để sửa; không đánh dấu hoàn tất chỉ dựa trên build.
+- Sửa ngày 2026-12-07 sau báo lỗi: packet mở cổng đã đổi từ nhầm `gr.a(-37,0,0)` (packet 52)
+  sang `gr.b(-37,0,0)` (packet -30, đúng với DAO). Khi Auto Phó Bản bật, Auto NV bang không còn
+  được chạy hay bấm Benjamin; NPC Phó chỉ huy cũng được tìm trực tiếp từ object `by`, không phụ thuộc
+  bộ lọc NPC chung.
 
 ### Tiến trình hiện tại: thanh kỹ năng 6 ô và lỗi nạp HERO
 - Nguồn chính đang build nằm ở `D:\hso\src\mod` và `D:\hso\tools\src\Inject.java`.
@@ -139,6 +167,11 @@ Cập nhật gần nhất: **2026-12-06**.
 
 ### Đã xong
 - Goback, GoMap (đồ thị map + RMS), Lưu điểm, Tự đánh + skill, Auto login, Pet ăn theo màu.
+- **Auto Phó Bản (Ngã Tư Tử Thần)**: menu `Auto Pho Ban` với 3 chế độ (Free / Ngọc(5) / Free+Ngọc).
+  `HsoDungeon` tự đi tới "Phó chỉ huy", tự xác nhận cửa vào (packet -30/-32), vào map 48 thì
+  tự đánh quái quanh mốc "Thiên thạch". (Đã port từ DAO_HSO_COMPAT, chưa xác nhận end-to-end HERO.)
+- **Auto Mê Cung**: menu `Auto Me Cung` (`HsoMecung`). Tự dùng "sao thành" (item 241) ở map 1/33/67/93,
+  tự đi các map 105..115, tự thử cửa map 109/112, ra map 108 thì gửi lệnh NPC -87. Port từ DAO_HSO_COMPAT.
 - **Auto NV (đang mở rộng)**: state machine `ACCEPT/WORK/RETURN/RECOVER`; dùng `bl.D/E/F`
   theo dõi objective, target quái theo template, parse map duy nhất từ mô tả và dùng route BFS.
   Chưa xác nhận luồng nhận/trả thưởng thực tế trong HERO.

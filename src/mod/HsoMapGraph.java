@@ -102,6 +102,45 @@ public final class HsoMapGraph {
         return -1;
     }
 
+    /** Map ids reachable from {@code from}, nearest first (BFS over learned links). */
+    public static int[] bfsOrder(int from) {
+        int[] dist = new int[92];
+        int[] order = new int[92];
+        for (int i2 = 0; i2 < 92; ++i2) {
+            dist[i2] = -1;
+        }
+        if (!HsoMapGraph.valid(from)) {
+            return new int[0];
+        }
+        int head = 0;
+        int tail = 0;
+        dist[from] = 0;
+        order[tail++] = from;
+        while (head < tail) {
+            int cur = order[head++];
+            for (int i2 = 0; i2 < 92; ++i2) {
+                if (LINK[cur][i2] == 0 || BAD[cur][i2] != 0 || dist[i2] >= 0) continue;
+                dist[i2] = dist[cur] + 1;
+                order[tail++] = i2;
+            }
+        }
+        int[] out = new int[tail];
+        System.arraycopy(order, 0, out, 0, tail);
+        return out;
+    }
+
+    /** True khi map khong phai vung thanh pho/khong co quai (do thi hunt bo qua). */
+    public static boolean isHuntingMap(int id) {
+        if (!HsoMapGraph.valid(id)) {
+            return false;
+        }
+        String n2 = HsoMapGraph.norm(HsoMapGraph.name(id));
+        if (n2.length() == 0 || n2.startsWith("map ") || n2.startsWith("khu ")) {
+            return false;
+        }
+        return true;
+    }
+
     public static String name(int n2) {
         try {
             if (fr.hK != null && n2 >= 0 && n2 < fr.hK.length) {

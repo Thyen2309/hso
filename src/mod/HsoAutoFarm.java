@@ -111,6 +111,7 @@ public final class HsoAutoFarm {
         zoneBoardY = -1;
         gobackActive = manualOn && spot != null;
         HsoCombat.reset();
+        HsoMecung.reset();
         HsoLog.i("AUTO LOGIN: reset state mod (khu=" + (spot != null ? spot.channel : -1) + "), se tiep tuc sau khi vao game");
     }
 
@@ -204,22 +205,52 @@ public final class HsoAutoFarm {
      * "hso_auto_nv.txt" trong thu muc temp thi tu bat Auto NV (khong can menu).
      */
     private static void applyTestMarkers(HsoState s) {
-        if (testApplied) {
-            return;
-        }
         try {
             String dir = System.getProperty("java.io.tmpdir");
             if (dir == null) {
                 dir = ".";
             }
-            java.io.File f = new java.io.File(dir, "hso_auto_nv.txt");
-            if (f.exists()) {
+            java.io.File nv = new java.io.File(dir, "hso_auto_nv.txt");
+            if (!testApplied && nv.exists()) {
                 if (!testChecked) {
                     testChecked = true;
                     guildQuestOn = true;
                     HsoLog.i("TEST: marker hso_auto_nv.txt -> bat Auto NV (map=" + s.mapId + ")");
                 }
                 testApplied = true;
+            }
+            // hso_gomap_<id>.txt: route to map <id> once (chan doan / test).
+            java.io.File[] files = new java.io.File(dir).listFiles();
+            if (files != null) {
+                for (int i = 0; i < files.length; ++i) {
+                    String nm = files[i].getName();
+                    if (nm.startsWith("hso_gomap_") && nm.endsWith(".txt")) {
+                        try {
+                            int mid = Integer.parseInt(nm.substring(10, nm.length() - 4));
+                            HsoLog.i("TEST: marker " + nm + " -> GoMap " + mid);
+                            setGoMapTarget(mid);
+                        } catch (Throwable t) {
+                            HsoLog.e("TEST: marker " + nm + ": " + t);
+                        }
+                        try {
+                            files[i].delete();
+                        } catch (Throwable t) {
+                            // ignore
+                        }
+                    } else if (nm.startsWith("hso_questmap_") && nm.endsWith(".txt")) {
+                        try {
+                            int mid = Integer.parseInt(nm.substring(13, nm.length() - 4));
+                            HsoQuest.setHuntMap(mid);
+                        } catch (Throwable t) {
+                            HsoLog.e("TEST: marker " + nm + ": " + t);
+                        }
+                        try {
+                            files[i].delete();
+                        } catch (Throwable t) {
+                            // ignore
+                        }
+                    }
+                }
             }
         } catch (Throwable t) {
             // ignore
@@ -267,7 +298,15 @@ public final class HsoAutoFarm {
             if (!hsoState.isDead) {
                 HsoFeed.tick(l2);
             }
-            if (HsoQuest.tick(hsoState, l2)) {
+            if (HsoDungeon.tick(hsoState, l2)) {
+                return;
+            }
+            if (HsoMecung.tick(hsoState, l2)) {
+                return;
+            }
+            // Phó Bản sở hữu luồng NPC/đối thoại của nó. Không để Auto NV bang
+            // bấm Benjamin trong lúc Phó Bản đang bật, kể cả khi đang hồi sinh.
+            if (!HsoDungeon.isActive() && HsoQuest.tick(hsoState, l2)) {
                 return;
             }
             HsoAutoFarm.onMapChanged(hsoState, l2);
@@ -499,8 +538,8 @@ public final class HsoAutoFarm {
                 return;
             }
         }
-        // Chi hoi sinh khi Goback duoc bat, va KHONG tu tao spot (khong tu quay ve diem cu).
-        if (!manualOn) {
+        // Chi hoi sinh khi co che do auto (Tu danh / Auto NV bang), va KHONG tu tao spot.
+        if (!manualOn && !guildQuestOn) {
             return;
         }
         boolean canGoback = spot != null;
@@ -527,6 +566,10 @@ public final class HsoAutoFarm {
         byte by2 = canGoback ? (byte)0 : (byte)1;
         if (!HsoConfig.ALLOW_VILLAGE_REVIVE) {
             by2 = 1;
+        }
+        // Auto NV bang tren map quai manh: uu tien ve lang de thoat khoi bai quai.
+        if (guildQuestOn && HsoConfig.ALLOW_VILLAGE_REVIVE) {
+            by2 = 0;
         }
         gobackActive = by2 == 0 && canGoback;
         pendingDest = -1;

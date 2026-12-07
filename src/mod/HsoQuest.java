@@ -35,6 +35,26 @@ public final class HsoQuest {
     private static String trackedQuestKey;
     private static int benjaminNpcId = -1;
     private static int benjaminMapId = BENJAMIN_MAP_ID;
+    // NPC ids in this game are negative (e.g. Benjamin = -19), so -1 cannot be used
+    // as an "unknown" sentinel. Track learned state explicitly instead.
+    private static boolean benjaminKnown;
+    private static long lastDump;
+    // Quest accept/turn-in opens a client confirm dialog (dz in er.y). We click its
+    // accept button once the client shows it for the quest we just selected.
+    private static int pendingConfirmQuestId = -1;
+    private static long pendingConfirmAt;
+    // Learned monster-template -> map, so later guild quests route straight to the hunting ground.
+    private static final int[] HUNT_TEMPLATE = new int[32];
+    private static final int[] HUNT_MAP = new int[32];
+    private static int huntLearned;
+    private static int huntMapOverride = -1;
+    // Roam search: try hunting maps (nearest first) until the quest monster is found.
+    private static int[] roamTargets;
+    private static int roamIdx;
+    private static int roamForTemplate = -1;
+    private static int roamCurrentMap = -1;
+    private static long roamDwellStart;
+    private static boolean huntLoaded;
 
     private HsoQuest() {
     }
@@ -56,6 +76,7 @@ public final class HsoQuest {
         lastMenuSig = null;
         actedSig = null;
         trackedQuestKey = null;
+        pendingConfirmQuestId = -1;
     }
 
     public static boolean tick(HsoState s, long now) {
@@ -63,7 +84,9 @@ public final class HsoQuest {
             return false;
         }
         try {
+            loadHunt();
             rememberBenjamin(s);
+            debugDump(s, now);
             bl quest = questForState();
             updatePhase(quest, s, now);
             // Menu/dialog hien tai (menu er.t dang mo, hoac dialog er.x kieu dz).
@@ -71,6 +94,9 @@ public final class HsoQuest {
             if (items != null) {
                 lastMenuAt = now;
                 handleMenu(items, now);
+                return true;
+            }
+            if (handleAcceptConfirm(now)) {
                 return true;
             }
             if (clickedQuest && now - lastMenuAt > 3000L) {
@@ -97,15 +123,11 @@ public final class HsoQuest {
             if (!s.moving) movingForQuest = false;
             if (phase == PHASE_WORK) {
                 if (quest != null && quest.m == 1) {
-                    int targetMap = targetMap(quest);
-                    if (targetMap >= 0 && targetMap != s.mapId) {
-                        if (!HsoAutoFarm.questRouteActive(targetMap)) {
-                            HsoAutoFarm.questRouteToMap(targetMap);
-                        }
-                        return false; // Let HsoAutoFarm's existing map-graph tick advance the route.
-                    }
+                    int tpl = firstObjectiveTemplate(quest);
+                    // 1) Hunt the required monster if it is already on this map.
                     int target = nearestRequiredMob(s);
                     if (target >= 0) {
+                        learnHuntMap(tpl, s.mapId);
                         int distance = HsoAdapter.dist(s.x, s.y, s.mobX[target], s.mobY[target]);
                         if (distance > 90) {
                             if (now - lastWorkAct >= 1600L) {
@@ -122,10 +144,39 @@ public final class HsoQuest {
                         HsoAutoFarm.questResumeAuto();
                         return false;
                     }
+                    // 2) Route to the hunting ground: quest text -> learned template map -> roam.
+                    int targetMap = targetMap(quest);
+                    if (targetMap < 0) {
+                        targetMap = learnedMapFor(tpl);
+                    }
+                    if (targetMap < 0) {
+                        targetMap = huntMapOverride;
+                    }
+                    boolean roaming = false;
+                    if (targetMap < 0) {
+                        targetMap = roamPick(tpl, s, now);
+                        roaming = true;
+                    }
+                    if (targetMap >= 0 && targetMap != s.mapId) {
+                        if (HsoMapGraph.nextHop(s.mapId, targetMap) < 0) {
+                            if (roaming) {
+                                roamAdvance(tpl);
+                            } else if (now - lastNoTargetLog > 8000L) {
+                                lastNoTargetLog = now;
+                                HsoLog.i("Auto NV: khong co duong toi map san " + targetMap
+                                        + " (" + HsoMapGraph.name(targetMap) + ")");
+                            }
+                            return false;
+                        }
+                        if (!HsoAutoFarm.questRouteActive(targetMap)) {
+                            HsoAutoFarm.questRouteToMap(targetMap);
+                        }
+                        return false; // Let HsoAutoFarm's map-graph tick advance the route.
+                    }
                     if (now - lastNoTargetLog > 8000L) {
                         lastNoTargetLog = now;
-                        HsoLog.i("Auto NV: no required monster visible on map=" + s.mapId
-                                + "; waiting for spawn/game auto");
+                        HsoLog.i("Auto NV: khong thay quai can san (template=" + tpl + ") o map "
+                                + s.mapId + " (" + HsoMapGraph.name(s.mapId) + "); dang tim map san");
                     }
                 } else if (quest != null) {
                     if (now - lastNoTargetLog > 10000L) {
@@ -197,7 +248,7 @@ public final class HsoQuest {
         try {
             // Only operate menus whose item handler is the Benjamin NPC object.
             // Text-only matching can accidentally accept normal quests from another NPC.
-            if (benjaminNpcId < 0) return null;
+            if (!benjaminKnown) return null;
             if (er.t != null && er.t.a && er.t.b != null && er.t.b.a() > 0
                     && (isBenjaminMenu(er.t.b)
                     || (er.t.G == benjaminNpcId && er.t.I == 2))) return er.t.b;
@@ -227,6 +278,7 @@ public final class HsoQuest {
         if (index >= 0) {
             benjaminNpcId = s.npcId[index];
             benjaminMapId = s.mapId;
+            benjaminKnown = true;
             return;
         }
         // Also learn the ID from an already-open NPC object, but only if its name is Benjamin.
@@ -239,6 +291,7 @@ public final class HsoQuest {
                     if (name != null && name.toLowerCase().indexOf("benjam") >= 0) {
                         benjaminNpcId = npc.cP;
                         benjaminMapId = s.mapId;
+                        benjaminKnown = true;
                         return;
                     }
                 }
@@ -299,6 +352,7 @@ public final class HsoQuest {
             return;
         }
         bl quest = questForState();
+        bl finished = finishedGuildQuest();
         // Benjamin's opening dialog uses a stable action ID: 4=Guild, 5=Quest.
         // Prefer this over translated button captions such as "Nhiệm vụ".
         int npcQuestAction = findNpcMenuAction(items, 5);
@@ -312,67 +366,55 @@ public final class HsoQuest {
             click(items, npcQuestAction, "mo danh sach quest Benjamin");
             return;
         }
-        boolean waitingTurnIn = finishedGuildQuest() != null;
-        if (waitingTurnIn || (quest != null && objectivesComplete(quest))) {
-            int claim = findItem(items, new String[]{"tra nhiem vu", "tr\u1ea3 nhi\u1ec7m v\u1ee5",
-                    "hoan thanh", "ho\u00e0n th\u00e0nh", "nhan thuong", "nh\u1eadn th\u01b0\u1edfng",
-                    "tra thuong", "tr\u1ea3 th\u01b0\u1edfng", "claim", "complete"});
-            if (claim < 0) claim = findItem(items, new String[]{"nhi", "nhiem", "nhi\u1ec7m"});
-            if (claim >= 0 && !sig.equals(actedSig)) {
-                actedSig = sig;
-                lastAct = now;
-                click(items, claim, "tra NV bang");
-                HsoLog.i("Auto NV: chon muc tra/nhan thuong quest=\"" + (quest == null ? "?" : quest.u) + "\"");
+        // Quest description page: eo handler is the quest object itself. bl.c() makes
+        // f=0 for the next page and f=1 for the final accept/turn-in.
+        int questPage = findBenjaminQuestPage(items);
+        if (questPage >= 0) {
+            // The client gates every page tap on the description text being fully shown
+            // (eo.a -> er.t.u.a(); bl.a -> !er.t.u.b()). Fast-forward it.
+            if (er.t.u != null && !er.t.u.a()) {
+                if (now - lastAct >= 700L) {
+                    lastAct = now;
+                    er.t.u.b();
+                    HsoLog.i("Auto NV bang: fast-forward mo ta quest");
+                }
                 return;
             }
-        }
-        if (waitingTurnIn) return;
-        if (quest != null && !objectivesComplete(quest)) {
-            return; // Active objective is still progressing; never reselect its accept entry.
-        }
-        // Quest text pages are client-owned actions, not ordinary named menu choices.
-        // bl.c() creates eo actions with f=0 for next page and f=1 for final accept.
-        int questPage = findBenjaminQuestPage(items);
-        if (quest == null && questPage >= 0 && !sig.equals(actedSig)) {
-            eo action = (eo)items.a(questPage);
-            lastAct = now;
-            actedSig = action.f == 1 ? sig : null;
-            if (action.f == 1) {
-                phase = PHASE_ACCEPT;
-                acceptDeadline = now + ACCEPT_TIMEOUT_MS;
-                click(items, questPage, "xac nhan nhan NV bang");
-                HsoLog.i("Auto NV bang: gui action nhan quest Benjamin, doi client cap nhat");
-            } else {
-                click(items, questPage, "doc trang mo ta quest Benjamin");
+            if (!sig.equals(actedSig)) {
+                eo action = (eo)items.a(questPage);
+                actedSig = action.f == 1 ? sig : null;
+                lastAct = now;
+                if (action.f == 1) {
+                    phase = finished != null ? PHASE_RETURN : PHASE_ACCEPT;
+                    acceptDeadline = now + ACCEPT_TIMEOUT_MS;
+                    bl pageQuest = action.e instanceof bl ? (bl)action.e : null;
+                    pendingConfirmQuestId = pageQuest != null ? pageQuest.n : -1;
+                    pendingConfirmAt = now;
+                    click(items, questPage, finished != null
+                            ? "xac nhan tra NV bang" : "xac nhan nhan NV bang");
+                    HsoLog.i("Auto NV bang: gui action " + (finished != null ? "tra" : "nhan")
+                            + " quest Benjamin, doi dialog xac nhan");
+                } else {
+                    click(items, questPage, "doc trang mo ta quest Benjamin");
+                }
             }
             return;
         }
-        // 1) Muc "Nhiem vu" khi chua co quest bang dang lam.
-        int i1 = findItem(items, new String[]{"nhi", "nhiem", "nhi\u1ec7m"});
-        if (i1 >= 0 && !clickedQuest && (quest == null || objectivesComplete(quest))) {
-            clickedQuest = true;
-            actedSig = sig;
-            lastAct = now;
-            click(items, i1, "Nhiem vu");
-            return;
-        }
-        // 1b) Bam dung ten nhiem vu dang theo doi (tong quat cho moi NV).
+        // Quest list opened by Benjamin: click the tracked quest by name.
         String qn = questName();
-        if (quest == null && qn != null && qn.trim().length() >= 2) {
-            String qlow = qn.trim().toLowerCase();
-            int iq = findItem(items, new String[]{qlow});
+        if (isBenjaminMenu(items) && qn != null && qn.trim().length() >= 2) {
+            int iq = findItem(items, new String[]{qn.trim().toLowerCase()});
             if (iq >= 0 && !sig.equals(actedSig)) {
                 actedSig = sig;
                 lastAct = now;
                 acceptDeadline = now + ACCEPT_TIMEOUT_MS;
-                phase = PHASE_ACCEPT;
-                click(items, iq, "NV: " + qn);
-                HsoLog.i("Auto NV: da nhan/chon quest \"" + qn + "\", doi client cap nhat toi da "
-                        + (ACCEPT_TIMEOUT_MS / 1000L) + "s");
+                phase = finished != null ? PHASE_RETURN : PHASE_ACCEPT;
+                click(items, iq, (finished != null ? "tra " : "chon ") + qn);
+                HsoLog.i("Auto NV: chon quest \"" + qn + "\" trong danh sach, doi client cap nhat");
                 return;
             }
         }
-        // 2) Cac muc "NV bang hoi" (KHONG khop "Kho bang"/"Bang Hoi").
+        // Fallback: pick an offered guild quest by keyword (no tracked name yet).
         int i2 = findItem(items, new String[]{"nv bang", "san quai", "nguyen lieu", "tim kiem",
                 "s\u0103n qu\u00e1i", "nguy\u00ean li\u1ec7u", "t\u00ecm ki\u1ebfm"});
         if (i2 >= 0) {
@@ -393,8 +435,34 @@ public final class HsoQuest {
         // Khong tu bam "Dong" (tranh bam nham nut dong cua hop thoai khac).
     }
 
+    /** Click the client confirm dialog (er.y dz) that appears after selecting accept/turn-in. */
+    private static boolean handleAcceptConfirm(long now) {
+        if (pendingConfirmQuestId < 0) {
+            return false;
+        }
+        if (!(er.y instanceof dz)) {
+            return false; // dialog not open yet (or already closed) -> let normal flow run
+        }
+        dz dialog = (dz)er.y;
+        if (dialog.i != pendingConfirmQuestId) {
+            pendingConfirmQuestId = -1;
+            return false;
+        }
+        if (now - pendingConfirmAt < 350L) {
+            return true; // let the dialog settle before confirming
+        }
+        try {
+            dialog.b(2, -1);
+            HsoLog.i("Auto NV bang: xac nhan dialog quest id=" + pendingConfirmQuestId);
+        } catch (Throwable t) {
+            HsoLog.e("NV bang dialog: " + t);
+        }
+        pendingConfirmQuestId = -1;
+        return true;
+    }
+
     private static int findNpcMenuAction(t items, int actionId) {
-        if (items == null || benjaminNpcId < 0) return -1;
+        if (items == null || !benjaminKnown) return -1;
         for (int i = 0; i < items.a(); ++i) {
             Object o = items.a(i);
             if (!(o instanceof eo)) continue;
@@ -407,14 +475,14 @@ public final class HsoQuest {
 
     /** Find the quest description/accept action, strictly linked to Benjamin. */
     private static int findBenjaminQuestPage(t items) {
-        if (items == null || benjaminNpcId < 0) return -1;
+        if (items == null || !benjaminKnown) return -1;
         for (int i = 0; i < items.a(); ++i) {
             Object o = items.a(i);
             if (!(o instanceof eo)) continue;
             eo action = (eo)o;
             if (!(action.e instanceof bl) || (action.f != 0 && action.f != 1)) continue;
             bl quest = (bl)action.e;
-            if (quest.p == benjaminNpcId && quest.r == 0) return i;
+            if ((quest.p == benjaminNpcId || quest.o == benjaminNpcId) && quest.r == 0) return i;
         }
         return -1;
     }
@@ -439,12 +507,15 @@ public final class HsoQuest {
             }
             return;
         }
+        pendingConfirmQuestId = -1;
         String key = questKey(quest);
         if (!key.equals(trackedQuestKey)) {
             trackedQuestKey = key;
             lastProgressLog = 0L;
             HsoLog.i("Auto NV: tracking guild quest id=" + quest.n + " npc=" + quest.q
-                    + " name=\"" + quest.u + "\" targetMap=" + targetMap(quest));
+                    + " name=\"" + quest.u + "\" targetMap=" + targetMap(quest)
+                    + " obj=" + objectiveTemplates(quest)
+                    + " A=\"" + quest.A + "\" B=\"" + quest.B + "\" w=\"" + quest.w + "\"");
         }
         acceptDeadline = 0L;
         boolean complete = finishedGuildQuest() != null || objectivesComplete(quest);
@@ -460,7 +531,7 @@ public final class HsoQuest {
 
     private static bl activeGuildQuest() {
         try {
-            if (benjaminNpcId < 0) return null;
+            if (!benjaminKnown) return null;
             bl q = findGuildQuest(bl.k);
             if (q != null) return q;
             return findGuildQuest(bl.l);
@@ -482,7 +553,7 @@ public final class HsoQuest {
     }
 
     private static bl findGuildQuest(t list) {
-        if (list == null) return null;
+        if (list == null || !benjaminKnown) return null;
         bl only = null;
         int matches = 0;
         for (int i = 0; i < list.a(); ++i) {
@@ -524,6 +595,173 @@ public final class HsoQuest {
             }
         }
         return best;
+    }
+
+    /** Map to reach the quest's hunting ground: quest text -> learned template map -> manual override. */
+    private static int huntTargetMap(bl quest, HsoState s) {
+        int m = targetMap(quest);
+        if (m >= 0) return m;
+        int tpl = firstObjectiveTemplate(quest);
+        if (tpl >= 0) {
+            int learned = learnedMapFor(tpl);
+            if (learned >= 0) return learned;
+        }
+        return huntMapOverride;
+    }
+
+    private static int firstObjectiveTemplate(bl quest) {
+        if (quest == null || quest.D == null || quest.D.length == 0) return -1;
+        return quest.D[0] & 0xFFFF;
+    }
+
+    private static int learnedMapFor(int template) {
+        for (int i = 0; i < huntLearned; ++i) {
+            if (HUNT_TEMPLATE[i] == template) return HUNT_MAP[i];
+        }
+        return -1;
+    }
+
+    private static void learnHuntMap(int template, int map) {
+        if (template < 0 || map < 0) return;
+        for (int i = 0; i < huntLearned; ++i) {
+            if (HUNT_TEMPLATE[i] == template) {
+                if (HUNT_MAP[i] != map) {
+                    HUNT_MAP[i] = map;
+                    saveHunt();
+                }
+                return;
+            }
+        }
+        if (huntLearned < HUNT_TEMPLATE.length) {
+            HUNT_TEMPLATE[huntLearned] = template;
+            HUNT_MAP[huntLearned] = map;
+            ++huntLearned;
+            HsoLog.i("Auto NV: hoc map san template=" + template + " -> map " + map);
+            saveHunt();
+        }
+    }
+
+    /** Doc/nhat tri map san da hoc tu RMS (template -> map). */
+    private static void loadHunt() {
+        if (huntLoaded) return;
+        huntLoaded = true;
+        try {
+            javax.microedition.rms.RecordStore rs =
+                    javax.microedition.rms.RecordStore.openRecordStore("hso_hunt", true);
+            if (rs.getNumRecords() > 0) {
+                byte[] b = rs.getRecord(1);
+                java.io.DataInputStream in = new java.io.DataInputStream(
+                        new java.io.ByteArrayInputStream(b));
+                int n = in.readUnsignedByte();
+                for (int i = 0; i < n && i < HUNT_TEMPLATE.length; ++i) {
+                    HUNT_TEMPLATE[i] = in.readShort() & 0xFFFF;
+                    HUNT_MAP[i] = in.readByte() & 0xFF;
+                    ++huntLearned;
+                }
+                in.close();
+            }
+            rs.closeRecordStore();
+            if (huntLearned > 0) {
+                HsoLog.i("Auto NV: nap " + huntLearned + " map san da hoc");
+            }
+        } catch (Throwable t) {
+            // ignore
+        }
+        // Map san mac dinh da xac minh qua test (template quai -> map). Roam se bo sung
+        // / ghi de khi hoc duoc map khac.
+        if (huntLearned == 0) {
+            HUNT_TEMPLATE[huntLearned] = 61;
+            HUNT_MAP[huntLearned] = 38;
+            ++huntLearned;
+            HsoLog.i("Auto NV: dung map san mac dinh template=61 -> map 38");
+        }
+    }
+
+    private static void saveHunt() {
+        try {
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            java.io.DataOutputStream out = new java.io.DataOutputStream(bos);
+            out.writeByte(huntLearned);
+            for (int i = 0; i < huntLearned; ++i) {
+                out.writeShort(HUNT_TEMPLATE[i]);
+                out.writeByte(HUNT_MAP[i]);
+            }
+            out.close();
+            byte[] b = bos.toByteArray();
+            javax.microedition.rms.RecordStore rs =
+                    javax.microedition.rms.RecordStore.openRecordStore("hso_hunt", true);
+            if (rs.getNumRecords() == 0) {
+                rs.addRecord(b, 0, b.length);
+            } else {
+                rs.setRecord(1, b, 0, b.length);
+            }
+            rs.closeRecordStore();
+        } catch (Throwable t) {
+            // ignore
+        }
+    }
+
+    /** Dat map san thu cong (menu/test); am de xoa. */
+    public static void setHuntMap(int mapId) {
+        huntMapOverride = mapId;
+        HsoLog.i("Auto NV: map san thu cong = " + mapId);
+    }
+
+    /** Chon map san tiep theo trong danh sach do (BFS tu map NPC, gan nhat truoc). */
+    private static int roamPick(int template, HsoState s, long now) {
+        if (roamTargets == null || roamForTemplate != template) {
+            roamTargets = buildRoamTargets();
+            roamIdx = 0;
+            roamForTemplate = template;
+            roamCurrentMap = -1;
+            HsoLog.i("Auto NV: bat dau do map san template=" + template
+                    + " (" + (roamTargets == null ? 0 : roamTargets.length) + " map)");
+        }
+        if (roamTargets == null || roamTargets.length == 0) {
+            return -1;
+        }
+        if (roamIdx < 0 || roamIdx >= roamTargets.length) {
+            roamIdx = 0;
+        }
+        int target = roamTargets[roamIdx];
+        if (target == s.mapId) {
+            // Arrived: dwell so monsters can spawn/be seen before moving on.
+            if (roamCurrentMap != target) {
+                roamCurrentMap = target;
+                roamDwellStart = now;
+                HsoLog.i("Auto NV: do map " + target + " (" + HsoMapGraph.name(target) + ")");
+            }
+            if (now - roamDwellStart > 7000L) {
+                roamIdx = (roamIdx + 1) % roamTargets.length;
+                roamCurrentMap = -1;
+            }
+            return -1; // Stay put; the caller hunts if the monster shows up.
+        }
+        return target;
+    }
+
+    private static void roamAdvance(int template) {
+        if (roamTargets == null || roamForTemplate != template || roamTargets.length == 0) {
+            return;
+        }
+        roamIdx = (roamIdx + 1) % roamTargets.length;
+        roamCurrentMap = -1;
+    }
+
+    private static int[] buildRoamTargets() {
+        int start = benjaminKnown ? benjaminMapId : 0;
+        int[] all = HsoMapGraph.bfsOrder(start);
+        int[] tmp = new int[all.length];
+        int n = 0;
+        for (int i = 0; i < all.length; ++i) {
+            if (all[i] == start || !HsoMapGraph.isHuntingMap(all[i])) {
+                continue;
+            }
+            tmp[n++] = all[i];
+        }
+        int[] out = new int[n];
+        System.arraycopy(tmp, 0, out, 0, n);
+        return out;
     }
 
     /** Find a uniquely named map explicitly mentioned in the quest's own text. */
@@ -585,6 +823,20 @@ public final class HsoQuest {
         return false;
     }
 
+    /** Dtemplate:tienDo/mucTieu cho tung muc tieu (de chan doan map/quet quai). */
+    private static String objectiveTemplates(bl quest) {
+        if (quest == null || quest.D == null) return "-";
+        StringBuffer sb = new StringBuffer();
+        for (int i = 0; i < quest.D.length; ++i) {
+            if (i > 0) sb.append(',');
+            sb.append(quest.D[i] & 0xFFFF);
+            if (quest.E != null && quest.F != null && i < quest.E.length && i < quest.F.length) {
+                sb.append(':').append(quest.F[i]).append('/').append(quest.E[i]);
+            }
+        }
+        return sb.toString();
+    }
+
     private static String progressSummary(bl quest) {
         if (quest == null || quest.E == null || quest.F == null) return "no counters";
         StringBuffer sb = new StringBuffer();
@@ -607,6 +859,86 @@ public final class HsoQuest {
             case PHASE_RETURN: return "RETURN";
             case PHASE_RECOVER: return "RECOVER";
             default: return "IDLE";
+        }
+    }
+
+    /** Dump trang thai quest/NPC de chan doan (moi 6s). */
+    private static void debugDump(HsoState s, long now) {
+        if (now - lastDump < 6000L) {
+            return;
+        }
+        lastDump = now;
+        try {
+            StringBuffer b = new StringBuffer();
+            b.append("NV bang dump: benjamin=").append(benjaminNpcId)
+                    .append(benjaminKnown ? "(known)" : "(unknown)")
+                    .append(" map=").append(s.mapId).append('/').append(benjaminMapId)
+                    .append(" phase=").append(phaseName(phase))
+                    .append(" tracked=").append(trackedQuestKey);
+            b.append(" ui[t.a=").append(er.t == null ? "null" : String.valueOf(er.t.a))
+                    .append(",size=").append(er.t == null || er.t.b == null ? -1 : er.t.b.a())
+                    .append(",G=").append(er.t == null ? "-" : String.valueOf(er.t.G))
+                    .append(",I=").append(er.t == null ? "-" : String.valueOf(er.t.I))
+                    .append(",x=").append(er.x == null ? "-" : er.x.getClass().getName())
+                    .append(",y=").append(er.y == null ? "-" : er.y.getClass().getName())
+                    .append(",pend=").append(pendingConfirmQuestId).append(']');
+            for (int i = 0; i < bl.i.a(); ++i) {
+                Object o = bl.i.a(i);
+                if (o instanceof bl) {
+                    bl q = (bl)o;
+                    if (!benjaminKnown || q.p == benjaminNpcId) {
+                        b.append(" AV[i").append(i).append(" id=").append(q.n)
+                                .append(" npc=").append(q.p).append(" m=").append(q.m)
+                                .append(" \"").append(q.u).append("\"]");
+                    }
+                }
+            }
+            appendList(b, "DOING-MAIN", bl.k);
+            appendList(b, "DOING-SUB", bl.l);
+            appendList(b, "FINISH", bl.j);
+            b.append(" mobs=").append(s.mobCount);
+            for (int i = 0; i < s.mobCount && i < 16; ++i) {
+                b.append(' ').append(s.mobTemplate[i] & 0xFFFF);
+            }
+            b.append(" npcs=").append(s.npcCount);
+            for (int i = 0; i < s.npcCount; ++i) {
+                String nm = s.npcName[i];
+                if (nm != null && nm.toLowerCase().indexOf("benjam") >= 0) {
+                    b.append(" [id=").append(s.npcId[i]).append(" cq=").append(s.npcCq[i])
+                            .append(" \"").append(nm).append("\"]");
+                }
+            }
+            HsoLog.i(b.toString());
+        } catch (Throwable t) {
+            HsoLog.e("NV bang dump: " + t);
+        }
+    }
+
+    private static void appendList(StringBuffer b, String tag, t list) {
+        if (list == null) {
+            return;
+        }
+        for (int i = 0; i < list.a(); ++i) {
+            Object o = list.a(i);
+            if (!(o instanceof bl)) {
+                continue;
+            }
+            bl q = (bl)o;
+            if (benjaminKnown && q.o != benjaminNpcId && q.p != benjaminNpcId) {
+                continue;
+            }
+            b.append(' ').append(tag).append("[id=").append(q.n)
+                    .append(" o=").append(q.o).append(" p=").append(q.p).append(" m=").append(q.m);
+            if (q.D != null && q.E != null && q.F != null) {
+                b.append(" obj=");
+                for (int k = 0; k < q.D.length && k < q.E.length; ++k) {
+                    if (k > 0) {
+                        b.append(',');
+                    }
+                    b.append(q.D[k] & 0xFFFF).append(':').append(q.F[k]).append('/').append(q.E[k]);
+                }
+            }
+            b.append(" \"").append(q.u).append("\"]");
         }
     }
 
@@ -669,7 +1001,7 @@ public final class HsoQuest {
     }
 
     private static bl findQuestOfferedByBenjamin() {
-        if (benjaminNpcId < 0 || bl.i == null) return null;
+        if (!benjaminKnown || bl.i == null) return null;
         for (int i = 0; i < bl.i.a(); ++i) {
             Object o = bl.i.a(i);
             if (o instanceof bl && ((bl)o).p == benjaminNpcId) return (bl)o;

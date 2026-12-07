@@ -11,6 +11,8 @@
 public final class HsoCombat {
     /** Gui lenh danh truc tiep, khong chay chuoi animation cua player. */
     public static boolean specialOn = true;
+    /** Cho phep "Tan cong dac biet" danh ca nguoi choi (PK). Mac dinh BAT. */
+    public static boolean attackPlayers = true;
     private static long lastCastAt;
     private static long lastLog;
     private static int slot = -1;
@@ -28,14 +30,17 @@ public final class HsoCombat {
     }
 
     public static void tick(HsoState s, long now) {
-        if ((!HsoAutoFarm.combatOn && !specialOn) || s.isDead) {
+        if ((!HsoAutoFarm.combatOn && !specialOn && !HsoDungeon.isInInstance()) || s.isDead) {
             return;
         }
         cm me = cy.g;
         if (me == null) {
             return;
         }
-        if (!validTarget(cy.i, me)) {
+        if (HsoDungeon.isInInstance()) {
+            cy.i = HsoDungeon.currentTarget(s);
+            if (cy.i == null) return;
+        } else if (!validTarget(cy.i, me)) {
             bj target = findTarget(me, 280);
             if (target == null) {
                 if (now - lastLog > 5000L) {
@@ -50,7 +55,7 @@ public final class HsoCombat {
             return;
         }
         lastCastAt = now;
-        if (specialOn) {
+        if (specialOn || HsoDungeon.isInInstance()) {
             specialCast(me, now);
         } else {
             castNext(me, now);
@@ -64,9 +69,10 @@ public final class HsoCombat {
         if (b.db == 4 || b.bD <= 0) {
             return false;
         }
-        // Quái: cQ=1. Người chơi: cQ=0, chỉ nhận nếu game xác nhận là mục
-        // tiêu thù địch (khác cờ/chiến trường hoặc đang bật đồ sát).
-        if (b.cQ != 1 && (!specialOn || !(b.cQ == 0 && me.e(b)))) {
+        if (HsoDungeon.isInInstance()) return b.cQ == 1 && b instanceof bi;
+        // Quái: cQ=1. Người chơi: cQ=0, nhận khi mod cho phép PK (attackPlayers)
+        // và game xác nhận mục tiêu có thể gây sát thương (me.e): khác cờ/đồ sát.
+        if (b.cQ != 1 && !(attackPlayers && b.cQ == 0 && me.e(b))) {
             return false;
         }
         if (b.cQ == 1 && HsoAutoFarm.guildQuestOn && b instanceof bi
@@ -92,7 +98,7 @@ public final class HsoCombat {
             if (b == me || b.dg || b.db == 4 || b.bD <= 0) {
                 continue;
             }
-            if (b.cQ != 1 && (!specialOn || !(b.cQ == 0 && me.e(b)))) {
+            if (b.cQ != 1 && !(attackPlayers && b.cQ == 0 && me.e(b))) {
                 continue;
             }
             if (b.cQ == 1 && HsoAutoFarm.guildQuestOn && b instanceof bi

@@ -75,6 +75,7 @@ public class Inject {
                 int mi = modNames.indexOf(e.getName());
                 if (mi >= 0) {
                     data = read(new FileInputStream(mod.get(mi)));
+                    data = toCldcVersion(data);
                     System.out.println("replaced " + e.getName());
                 }
                 ZipEntry ne = new ZipEntry(e.getName());
@@ -92,7 +93,7 @@ public class Inject {
                 ZipEntry ne = new ZipEntry(name);
                 ne.setTime(f.lastModified());
                 zos.putNextEntry(ne);
-                zos.write(read(new FileInputStream(f)));
+                zos.write(toCldcVersion(read(new FileInputStream(f))));
                 zos.closeEntry();
                 System.out.println("added " + name);
             }
@@ -515,6 +516,19 @@ public class Inject {
             }
         }, 0);
         return found[0];
+    }
+
+    /** Ha class version ve 45.3 (CLDC-1.0) de HERO/MicroEmulator chap nhan. */
+    private static byte[] toCldcVersion(byte[] data) {
+        if (data != null && data.length >= 8
+                && (data[0] & 0xFF) == 0xCA && (data[1] & 0xFF) == 0xFE
+                && (data[2] & 0xFF) == 0xBA && (data[3] & 0xFF) == 0xBE) {
+            data[4] = 0;
+            data[5] = 3;
+            data[6] = 0;
+            data[7] = 45;
+        }
+        return data;
     }
 
     private static void collect(File dir, List<File> out) {

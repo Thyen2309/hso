@@ -13,12 +13,19 @@ public final class HsoMenu extends ez {
     private static eo itemSpot;
     private static eo itemCombat;
     private static eo itemSpecial;
+    private static eo itemAttackPlayers;
     private static eo itemLogin;
     private static eo itemPet;
     private static eo itemPetOn;
     private static eo itemPetColor;
     private static eo itemGoMap;
     private static eo itemQuest;
+    private static eo itemDungeon;
+    private static eo itemDungeonFree;
+    private static eo itemDungeonGems;
+    private static eo itemDungeonBoth;
+    private static eo itemDungeonOff;
+    private static eo itemMecung;
     private static eo itemLog;
     private static boolean wantReopen;
     private static boolean reopenPet;
@@ -44,6 +51,9 @@ public final class HsoMenu extends ez {
         if (itemSpecial == null) {
             itemSpecial = new eo("Tan cong dac biet", 87, INSTANCE);
         }
+        if (itemAttackPlayers == null) {
+            itemAttackPlayers = new eo("Danh nguoi choi", 98, INSTANCE);
+        }
         if (itemLogin == null) {
             itemLogin = new eo("Auto login", 81, INSTANCE);
         }
@@ -62,6 +72,12 @@ public final class HsoMenu extends ez {
         if (itemQuest == null) {
             itemQuest = new eo("Auto nhi\u1ec7m v\u1ee5 bang", 86, INSTANCE);
         }
+        if (itemDungeon == null) itemDungeon = new eo("Auto Pho Ban", 88, INSTANCE);
+        if (itemDungeonFree == null) itemDungeonFree = new eo("Vao mien phi", 93, INSTANCE);
+        if (itemDungeonGems == null) itemDungeonGems = new eo("Vao bang ngoc (5)", 94, INSTANCE);
+        if (itemDungeonBoth == null) itemDungeonBoth = new eo("Free hoac ngoc", 95, INSTANCE);
+        if (itemDungeonOff == null) itemDungeonOff = new eo("Tat Auto Pho Ban", 96, INSTANCE);
+        if (itemMecung == null) itemMecung = new eo("Auto Me Cung", 97, INSTANCE);
         if (itemLog == null) {
             itemLog = new eo("Xem log HSO", 79, INSTANCE);
         }
@@ -73,17 +89,23 @@ public final class HsoMenu extends ez {
         itemSpot.a = spotLabel();
         itemCombat.a = combatLabel();
         itemSpecial.a = specialLabel();
+        itemAttackPlayers.a = attackPlayersLabel();
         itemLogin.a = loginLabel();
         itemPet.a = "Auto pet";
         itemQuest.a = questLabel();
+        itemDungeon.a = dungeonLabel();
+        itemMecung.a = mecungLabel();
         vector.a(itemGoback);
         vector.a(itemSpot);
         vector.a(itemCombat);
         vector.a(itemSpecial);
+        vector.a(itemAttackPlayers);
         vector.a(itemLogin);
         vector.a(itemPet);
         vector.a(itemGoMap);
         vector.a(itemQuest);
+        vector.a(itemDungeon);
+        vector.a(itemMecung);
         vector.a(itemLog);
     }
 
@@ -177,6 +199,20 @@ public final class HsoMenu extends ez {
         }
     }
 
+    public static void showDungeonMenu() {
+        try {
+            if (er.t == null || er.x != null || er.y != null) return;
+            ensureItems();
+            t vector = new t("HsoDungeonMenu");
+            vector.a(itemDungeonFree);
+            vector.a(itemDungeonGems);
+            vector.a(itemDungeonBoth);
+            vector.a(itemDungeonOff);
+            er.l(); er.q();
+            er.t.a(vector, 2, "Auto Pho Ban", false, null);
+        } catch (Throwable t) { HsoLog.e("dungeon menu: " + t); }
+    }
+
     private static String gobackLabel() {
         String state = HsoAutoFarm.manualOn ? fr.db : fr.dc;
         return "Goback: " + state;
@@ -195,6 +231,11 @@ public final class HsoMenu extends ez {
     private static String specialLabel() {
         String state = HsoCombat.specialOn ? fr.db : fr.dc;
         return "Tan cong DB: " + state;
+    }
+
+    private static String attackPlayersLabel() {
+        String state = HsoCombat.attackPlayers ? fr.db : fr.dc;
+        return "Danh nguoi choi: " + state;
     }
 
     private static String loginLabel() {
@@ -219,6 +260,18 @@ public final class HsoMenu extends ez {
     private static String questLabel() {
         String state = HsoAutoFarm.guildQuestOn ? fr.db : fr.dc;
         return "Auto nhi\u1ec7m v\u1ee5 bang: " + state;
+    }
+
+    private static String mecungLabel() {
+        String state = HsoMecung.enabled ? fr.db : fr.dc;
+        return "Auto Me Cung: " + state;
+    }
+
+    private static String dungeonLabel() {
+        int mode = HsoDungeon.mode;
+        String selected = mode == HsoDungeon.FREE ? "Free" : mode == HsoDungeon.GEMS ? "Ngoc"
+                : mode == HsoDungeon.FREE_OR_GEMS ? "Free/Ngoc" : "Tat";
+        return "Auto Pho Ban: " + selected;
     }
 
     /** Xong 1 hanh dong menu -> xin mo lai menu khi hop thoai Ok dong. */
@@ -285,6 +338,11 @@ public final class HsoMenu extends ez {
                 itemSpecial.a = specialLabel();
                 er.a(itemSpecial.a);
                 requestReopen();
+            } else if (id == 98) {
+                HsoCombat.attackPlayers = !HsoCombat.attackPlayers;
+                itemAttackPlayers.a = attackPlayersLabel();
+                er.a(itemAttackPlayers.a);
+                requestReopen();
             } else if (id == 81) {
                 HsoReconnect.enabled = !HsoReconnect.enabled;
                 itemLogin.a = loginLabel();
@@ -311,6 +369,26 @@ public final class HsoMenu extends ez {
                 HsoQuest.reset();
                 itemQuest.a = questLabel();
                 er.a(itemQuest.a);
+                requestReopen();
+            } else if (id == 88) {
+                showDungeonMenu();
+            } else if (id == 93) {
+                HsoDungeon.setMode(HsoDungeon.FREE);
+                requestReopen();
+            } else if (id == 94) {
+                HsoDungeon.setMode(HsoDungeon.GEMS);
+                requestReopen();
+            } else if (id == 95) {
+                HsoDungeon.setMode(HsoDungeon.FREE_OR_GEMS);
+                requestReopen();
+            } else if (id == 96) {
+                HsoDungeon.setMode(HsoDungeon.OFF);
+                requestReopen();
+            } else if (id == 97) {
+                HsoMecung.enabled = !HsoMecung.enabled;
+                HsoMecung.reset();
+                itemMecung.a = mecungLabel();
+                er.a(itemMecung.a);
                 requestReopen();
             } else if (id == 83) {
                 mapPage = 0;
