@@ -8,13 +8,19 @@ $target = "$root\KnightOnline_v404.jar"
 $tmp    = "$root\work\KnightOnline_v404.tmp.jar"
 
 New-Item -ItemType Directory -Force "$root\build\mod", "$root\build\inject", "$root\build\stub", "$root\work", "$root\dist", "$root\release" | Out-Null
+Remove-Item "$root\build\mod\*" -Recurse -Force -ErrorAction SilentlyContinue
 
 Write-Host '== compile MIDP stubs =='
 & "$jdk\javac.exe" -nowarn -source 1.4 -target 1.4 -d "$root\build\stub" (Get-ChildItem -Recurse "$root\tools\stub\*.java").FullName
 if ($LASTEXITCODE -ne 0) { throw 'compile stubs failed' }
 
+Write-Host '== compile mod helpers (full source: HsoMaxStat dung varargs/enhanced-for) =='
+& "$jdk\javac.exe" -nowarn -encoding UTF-8 -d "$root\build\mod" "$root\src\mod\HsoMaxStat.java"
+if ($LASTEXITCODE -ne 0) { throw 'compile mod helpers failed' }
+
 Write-Host '== compile mod =='
-& "$jdk\javac.exe" -nowarn -source 1.4 -target 1.4 -cp "$target;$root\build\stub;$root\tools\f2p\freej2me_plus.jar" -d "$root\build\mod" (Get-ChildItem "$root\src\mod\*.java").FullName
+$modSrc = Get-ChildItem "$root\src\mod\*.java" | Where-Object { $_.Name -ne 'HsoMaxStat.java' }
+& "$jdk\javac.exe" -nowarn -encoding UTF-8 -source 1.4 -target 1.4 -cp "$root\build\mod;$target;$root\build\stub;$root\tools\f2p\freej2me_plus.jar" -d "$root\build\mod" $modSrc.FullName
 if ($LASTEXITCODE -ne 0) { throw 'compile mod failed' }
 
 Write-Host '== compile injector =='

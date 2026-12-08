@@ -13,6 +13,8 @@ public final class HsoAutoFarm {
     public static int petFeedColor = 1; // 1 xanh, 2 vang, 3 tim, 4 cam
     /** Auto nhiem vu bang (Benjamin): tu bam hoi thoai chon nhiem vu bang. */
     public static boolean guildQuestOn;
+    /** Auto nhiem vu thuong (hang ngay, NPC -8): tach rieng khoi nhiem vu bang. */
+    public static boolean dailyQuestOn;
     /** GoMap: map dich duoc chon trong menu (>=0 = dang di). */
     static int goMapTarget = -1;
     /** Distinguish a quest-owned route from a user-selected GoMap route. */
@@ -27,6 +29,8 @@ public final class HsoAutoFarm {
     /** Debug tren may tinh: tu bat Auto NV khi thay marker file (chi dung de test). */
     private static boolean testChecked;
     private static boolean testApplied;
+    private static boolean dailyTestChecked;
+    private static boolean dailyTestApplied;
     private static int lastAction;
     private static long lastTick;
     private static long lastLog;
@@ -219,6 +223,17 @@ public final class HsoAutoFarm {
                 }
                 testApplied = true;
             }
+            java.io.File nvt = new java.io.File(dir, "hso_nvthuong.txt");
+            if (!dailyTestApplied && nvt.exists()) {
+                if (!dailyTestChecked) {
+                    dailyTestChecked = true;
+                    dailyQuestOn = true;
+                    guildQuestOn = false;
+                    HsoQuest.reset();
+                    HsoLog.i("TEST: marker hso_nvthuong.txt -> bat Auto NV thuong (map=" + s.mapId + ")");
+                }
+                dailyTestApplied = true;
+            }
             // hso_gomap_<id>.txt: route to map <id> once (chan doan / test).
             java.io.File[] files = new java.io.File(dir).listFiles();
             if (files != null) {
@@ -244,6 +259,87 @@ public final class HsoAutoFarm {
                         } catch (Throwable t) {
                             HsoLog.e("TEST: marker " + nm + ": " + t);
                         }
+                        try {
+                            files[i].delete();
+                        } catch (Throwable t) {
+                            // ignore
+                        }
+                    } else if (nm.equals("hso_itemtest.txt") && s.mapId > 0) {
+                        HsoItemInfo.debugScan();
+                        try {
+                            files[i].delete();
+                        } catch (Throwable t) {
+                            // ignore
+                        }
+                    } else if (nm.equals("hso_npcdump.txt") && s.mapId > 0) {
+                        StringBuffer sb = new StringBuffer();
+                        for (int k = 0; k < s.npcCount; ++k) {
+                            sb.append(" [").append(s.npcId[k]).append(",cq=").append(s.npcCq[k])
+                                    .append("]\"").append(s.npcName[k]).append("\"(")
+                                    .append(s.npcX[k]).append(",").append(s.npcY[k]).append(")");
+                        }
+                        HsoLog.i("NPCDUMP map " + s.mapId + " (" + HsoMapGraph.name(s.mapId) + "):" + sb.toString());
+                        try {
+                            files[i].delete();
+                        } catch (Throwable t) {
+                            // ignore
+                        }
+                    } else if (nm.equals("hso_char.txt")) {
+                        try {
+                            java.io.BufferedReader br = new java.io.BufferedReader(
+                                    new java.io.FileReader(files[i]));
+                            String line = br.readLine();
+                            br.close();
+                            if (line != null && line.trim().length() > 0) {
+                                HsoReconnect.preferCharName = line.trim();
+                                HsoLog.i("TEST: marker hso_char.txt -> uu tien nhan vat \""
+                                        + line.trim() + "\"");
+                            }
+                        } catch (Throwable t) {
+                            HsoLog.e("TEST: marker hso_char.txt: " + t);
+                        }
+                        try {
+                            files[i].delete();
+                        } catch (Throwable t) {
+                            // ignore
+                        }
+                    } else if (nm.equals("hso_openbag.txt") && s.mapId > 0) {
+                        try {
+                            er.F = new cu();
+                            er.F.a("Hanh Trang");
+                            er.F.a(er.b);
+                            // Chon san 1 trang bi de bang chi so hien ngay (test).
+                            for (int k = 0; k < ax.ai.a(); ++k) {
+                                Object o = ax.ai.a(k);
+                                if (o instanceof ax && ((ax)o).u == 3
+                                        && ((ax)o).k != null && ((ax)o).k.length > 0) {
+                                    er.F.b = k;
+                                    HsoLog.i("TEST: chon trang bi idx=" + k + " \"" + ((ax)o).g + "\"");
+                                    break;
+                                }
+                            }
+                            HsoLog.i("TEST: mo hanh trang (cu) de kiem tra bang chi so");
+                        } catch (Throwable t) {
+                            HsoLog.e("TEST open bag: " + t);
+                        }
+                        // Tam dung bot de bang khong bi dong do doi map.
+                        try {
+                            HsoAutoFarm.guildQuestOn = false;
+                            HsoAutoFarm.manualOn = false;
+                            HsoAutoFarm.cancelQuestRoute();
+                            HsoAutoFarm.stopMove();
+                        } catch (Throwable t) {
+                            // ignore
+                        }
+                        try {
+                            files[i].delete();
+                        } catch (Throwable t) {
+                            // ignore
+                        }
+                    } else if (nm.equals("hso_resume.txt")) {
+                        HsoAutoFarm.guildQuestOn = true;
+                        HsoAutoFarm.manualOn = true;
+                        HsoLog.i("TEST: resume guild quest + manual");
                         try {
                             files[i].delete();
                         } catch (Throwable t) {
@@ -312,6 +408,7 @@ public final class HsoAutoFarm {
             HsoAutoFarm.onMapChanged(hsoState, l2);
             HsoAutoFarm.learnLiveEdges(hsoState);
             HsoAutoFarm.snapshot(hsoState);
+            HsoAutoFarm.tryHarvest(hsoState);
             // Auto nhiem vu bang co state machine rieng; khong duoc bat Goback/farm chung.
             boolean bl2 = manualOn;
             if (bl2 && !started && !hsoState.isDead) {
@@ -420,8 +517,8 @@ public final class HsoAutoFarm {
                 HsoLog.i("TODO HEAL hp=" + hsoState.hp + "/" + hsoState.hpMax);
             } else if (n2 == 5) {
                 HsoAutoFarm.resumeAuto();
-                if (guildQuestOn) {
-                    // Auto NV bang: dam bao Auto game bat de danh quai/nhat ngoc.
+                if (guildQuestOn || dailyQuestOn) {
+                    // Auto NV (bang/thuong): dam bao Auto game bat de danh quai/nhat ngoc.
                     ADAPTER.enableGameAuto();
                 }
                 if (!HsoCombat.specialOn) {
@@ -431,6 +528,32 @@ public final class HsoAutoFarm {
         }
         catch (Throwable throwable) {
             HsoLog.e("tick: " + throwable);
+        }
+    }
+
+    private static int harvestedMap = -1;
+
+    /** Thu hoach danh sach cong THAT cua map hien tai (moi map 1 lan, khi da doc duoc cong). */
+    private static void tryHarvest(HsoState s) {
+        try {
+            if (s.mapId == harvestedMap || s.portalCount <= 0) {
+                return;
+            }
+            int[] ids = new int[s.portalCount];
+            int n = 0;
+            for (int i = 0; i < s.portalCount; ++i) {
+                int id = HsoMapGraph.idByName(s.portalName[i]);
+                if (id >= 0 && id != s.mapId) {
+                    ids[n++] = id;
+                }
+            }
+            if (n == 0) {
+                return;
+            }
+            HsoMapGraph.harvest(s.mapId, ids, n, n == s.portalCount);
+            harvestedMap = s.mapId;
+        } catch (Throwable t) {
+            // ignore
         }
     }
 
@@ -538,8 +661,8 @@ public final class HsoAutoFarm {
                 return;
             }
         }
-        // Chi hoi sinh khi co che do auto (Tu danh / Auto NV bang), va KHONG tu tao spot.
-        if (!manualOn && !guildQuestOn) {
+        // Chi hoi sinh khi co che do auto (Tu danh / Auto NV bang / Auto NV thuong), va KHONG tu tao spot.
+        if (!manualOn && !guildQuestOn && !dailyQuestOn) {
             return;
         }
         boolean canGoback = spot != null;
@@ -568,7 +691,7 @@ public final class HsoAutoFarm {
             by2 = 1;
         }
         // Auto NV bang tren map quai manh: uu tien ve lang de thoat khoi bai quai.
-        if (guildQuestOn && HsoConfig.ALLOW_VILLAGE_REVIVE) {
+        if ((guildQuestOn || dailyQuestOn) && HsoConfig.ALLOW_VILLAGE_REVIVE) {
             by2 = 0;
         }
         gobackActive = by2 == 0 && canGoback;
@@ -815,6 +938,15 @@ public final class HsoAutoFarm {
         resumeAuto();
     }
 
+    /** Public cho HsoQuest: bat Auto cua game (de danh quai/nhat nguyen lieu). */
+    public static void gameAuto() {
+        try {
+            ADAPTER.enableGameAuto();
+        } catch (Throwable t) {
+            // ignore
+        }
+    }
+
     /** Cho HsoQuest: dung di chuyen. */
     static void stopMove() {
         ADAPTER.stopMoving();
@@ -860,6 +992,10 @@ public final class HsoAutoFarm {
                 lastNoRouteLog = l2;
                 HsoLog.e("GO_MAP: khong co duong map " + hsoState.mapId + " (" + HsoMapGraph.name(hsoState.mapId) + ") -> " + targetMap + " (" + HsoMapGraph.name(targetMap) + ")");
             }
+            return;
+        }
+        if (HsoBoat.needed(hsoState, n2)) {
+            HsoBoat.tick(hsoState, l2);
             return;
         }
         int[] nArray = HsoAutoFarm.findPortal(hsoState, n2);

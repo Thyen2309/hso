@@ -20,6 +20,7 @@ public final class HsoMenu extends ez {
     private static eo itemPetColor;
     private static eo itemGoMap;
     private static eo itemQuest;
+    private static eo itemQuestDaily;
     private static eo itemDungeon;
     private static eo itemDungeonFree;
     private static eo itemDungeonGems;
@@ -72,6 +73,9 @@ public final class HsoMenu extends ez {
         if (itemQuest == null) {
             itemQuest = new eo("Auto nhi\u1ec7m v\u1ee5 bang", 86, INSTANCE);
         }
+        if (itemQuestDaily == null) {
+            itemQuestDaily = new eo("Auto nhi\u1ec7m v\u1ee5 th\u01b0\u1eddng", 99, INSTANCE);
+        }
         if (itemDungeon == null) itemDungeon = new eo("Auto Pho Ban", 88, INSTANCE);
         if (itemDungeonFree == null) itemDungeonFree = new eo("Vao mien phi", 93, INSTANCE);
         if (itemDungeonGems == null) itemDungeonGems = new eo("Vao bang ngoc (5)", 94, INSTANCE);
@@ -93,6 +97,7 @@ public final class HsoMenu extends ez {
         itemLogin.a = loginLabel();
         itemPet.a = "Auto pet";
         itemQuest.a = questLabel();
+        itemQuestDaily.a = dailyQuestLabel();
         itemDungeon.a = dungeonLabel();
         itemMecung.a = mecungLabel();
         vector.a(itemGoback);
@@ -104,6 +109,7 @@ public final class HsoMenu extends ez {
         vector.a(itemPet);
         vector.a(itemGoMap);
         vector.a(itemQuest);
+        vector.a(itemQuestDaily);
         vector.a(itemDungeon);
         vector.a(itemMecung);
         vector.a(itemLog);
@@ -262,6 +268,11 @@ public final class HsoMenu extends ez {
         return "Auto nhi\u1ec7m v\u1ee5 bang: " + state;
     }
 
+    private static String dailyQuestLabel() {
+        String state = HsoAutoFarm.dailyQuestOn ? fr.db : fr.dc;
+        return "Auto nhi\u1ec7m v\u1ee5 th\u01b0\u1eddng: " + state;
+    }
+
     private static String mecungLabel() {
         String state = HsoMecung.enabled ? fr.db : fr.dc;
         return "Auto Me Cung: " + state;
@@ -366,9 +377,23 @@ public final class HsoMenu extends ez {
                 requestReopenPet();
             } else if (id == 86) {
                 HsoAutoFarm.guildQuestOn = !HsoAutoFarm.guildQuestOn;
+                if (HsoAutoFarm.guildQuestOn) {
+                    HsoAutoFarm.dailyQuestOn = false;
+                }
                 HsoQuest.reset();
                 itemQuest.a = questLabel();
+                itemQuestDaily.a = dailyQuestLabel();
                 er.a(itemQuest.a);
+                requestReopen();
+            } else if (id == 99) {
+                HsoAutoFarm.dailyQuestOn = !HsoAutoFarm.dailyQuestOn;
+                if (HsoAutoFarm.dailyQuestOn) {
+                    HsoAutoFarm.guildQuestOn = false;
+                }
+                HsoQuest.reset();
+                itemQuest.a = questLabel();
+                itemQuestDaily.a = dailyQuestLabel();
+                er.a(itemQuestDaily.a);
                 requestReopen();
             } else if (id == 88) {
                 showDungeonMenu();
@@ -426,7 +451,8 @@ public final class HsoMenu extends ez {
             HsoLog.i("menu selfTest ok: \"" + itemGoback.a + "\" / \"" + itemSpot.a
                     + "\" / \"" + itemCombat.a + "\" / \"" + itemLogin.a
                     + "\" / \"" + itemPet.a + "\" / \"" + itemGoMap.a
-                    + "\" / \"" + itemQuest.a + "\" / \"" + itemLog.a + "\" items=" + v.a());
+                    + "\" / \"" + itemQuest.a + "\" / \"" + itemQuestDaily.a
+                    + "\" / \"" + itemLog.a + "\" items=" + v.a());
         } catch (Throwable t) {
             HsoLog.e("menu selfTest: " + t);
         }

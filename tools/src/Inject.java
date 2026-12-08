@@ -71,6 +71,9 @@ public class Inject {
                     data = patchDhHotbar(data);
                     data = patchDhHotbarPos(data);
                     System.out.println("patched dh.class (hotbar 6 slots + pos shift)");
+                } else if ("dx.class".equals(e.getName())) {
+                    data = patchDxInfoPanel(data);
+                    System.out.println("patched dx.class (check max chi so)");
                 }
                 int mi = modNames.indexOf(e.getName());
                 if (mi >= 0) {
@@ -310,8 +313,35 @@ public class Inject {
         return cw.toByteArray();
     }
 
-    // ---------- 1b. hook paint (ESP) ----------
+    // ---------- 1a. hook panel thong tin item (check max chi so) ----------
 
+    private static byte[] patchDxInfoPanel(byte[] data) {
+        if (hasCall(data, "b", "(Ln;Z)V", "HsoItemInfo", "onPaint", "(Ldx;)V")) {
+            System.out.println("  dx info hook da co, bo qua");
+            return data;
+        }
+        ClassReader cr = new ClassReader(data);
+        ClassWriter cw = new ClassWriter(cr, ClassWriter.COMPUTE_MAXS);
+        ClassVisitor cv = new ClassVisitor(Opcodes.ASM9, cw) {
+            public MethodVisitor visitMethod(int access, String name, String desc, String sig, String[] ex) {
+                MethodVisitor mv = super.visitMethod(access, name, desc, sig, ex);
+                if (!"b".equals(name) || !"(Ln;Z)V".equals(desc)) {
+                    return mv;
+                }
+                return new MethodVisitor(Opcodes.ASM9, mv) {
+                    public void visitCode() {
+                        super.visitCode();
+                        super.visitVarInsn(Opcodes.ALOAD, 0);
+                        super.visitMethodInsn(Opcodes.INVOKESTATIC, "HsoItemInfo", "onPaint", "(Ldx;)V", false);
+                    }
+                };
+            }
+        };
+        cr.accept(cv, 0);
+        return cw.toByteArray();
+    }
+
+    // ---------- 1b. hook paint (ESP) ----------
     private static final String PAINT_DESC = "(Ljavax/microedition/lcdui/Graphics;)V";
 
     private static byte[] patchPaint(byte[] data) {

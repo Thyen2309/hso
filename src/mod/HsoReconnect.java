@@ -10,6 +10,8 @@
 public final class HsoReconnect {
     /** Cong tac menu "Auto login". */
     public static boolean enabled = true;
+    /** Uu tien chon nhan vat co ten chua chuoi nay khi auto-login (vd "bongtoi"). */
+    public static String preferCharName;
 
     private static boolean everOnline;
     private static boolean online;
@@ -322,6 +324,27 @@ public final class HsoReconnect {
      * Man hinh chon nhan vat dang dao (di / er.k): doi 3s roi bam chon
      * nhan vat hien tai (hoac index 0 neu index hien tai khong hop le).
      */
+    /** Tim index nhan vat theo ten (chua key) tren man hinh chon nhan vat (di). */
+    private static int findCharIndex(String key) {
+        try {
+            if (di.f == null) {
+                return -1;
+            }
+            for (int i = 0; i < di.f.a(); ++i) {
+                Object o = di.f.a(i);
+                if (o instanceof bj) {
+                    String nm = ((bj)o).cX;
+                    if (nm != null && nm.toLowerCase().indexOf(key) >= 0) {
+                        return i;
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            // ignore
+        }
+        return -1;
+    }
+
     private static void autoSelectIsland(long now) {
         try {
             di d = er.k;
@@ -358,10 +381,17 @@ public final class HsoReconnect {
             selectAt = now + 8000L; // neu 8s van con o day thi chon lai
 
             int idx = d.c;
+            if (preferCharName != null && preferCharName.length() > 0) {
+                int pi = findCharIndex(preferCharName.toLowerCase());
+                if (pi >= 0) {
+                    idx = pi;
+                }
+            }
             if (idx < 0 || idx >= count) {
                 idx = 0;
                 d.c = 0;
             }
+            d.c = idx;
             HsoLog.i("AUTO LOGIN: tu chon nhan vat island index " + idx + " / " + count);
             islandSentAt = now;
             d.i(); // giong bam vao dao nhan vat

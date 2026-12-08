@@ -21,6 +21,7 @@ public final class HsoAdapter {
         }
         s.tileSize = ge.C;
         s.mapId = map.m;
+        s.playerName = me.cX == null ? "" : me.cX;
         s.x = me.bg;
         s.y = me.bh;
         s.hp = me.bD;
@@ -33,6 +34,7 @@ public final class HsoAdapter {
         readZones(s);
         readMobs(s);
         readNpcs(s);
+        readItems(s);
         readPortals(s);
         return s;
     }
@@ -200,6 +202,34 @@ public final class HsoAdapter {
             s.mobX[k] = b.bg;
             s.mobY[k] = b.bh;
             s.mobHp[k] = b.bD;
+            s.mobName[k] = b.cX;
+        }
+    }
+
+    /** Vat pham roi tren dat (cQ == 3). dq = item id, cX = ten. */
+    private void readItems(HsoState s) {
+        t all = cy.k;
+        if (all == null) {
+            return;
+        }
+        int n = all.a();
+        for (int i = 0; i < n; ++i) {
+            Object o = all.a(i);
+            if (!(o instanceof bj)) {
+                continue;
+            }
+            bj b = (bj)o;
+            if (b.dg || b.cQ != 3) {
+                continue;
+            }
+            if (s.itemCount >= s.itemId.length) {
+                break;
+            }
+            int k = s.itemCount++;
+            s.itemId[k] = b.dq;
+            s.itemName[k] = b.cX;
+            s.itemX[k] = b.bg;
+            s.itemY[k] = b.bh;
         }
     }
 

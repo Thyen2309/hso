@@ -28,10 +28,23 @@ File này đã chứa đầy đủ mod + tài nguyên game. Không cần copy th
   ở màn hình chọn nhân vật → tự chọn sau 3s; mất kết nối thì đăng nhập lại 12s/lần.
 - **Pet ăn**: tự cho pet ăn **trang bị** trong hành trang theo màu
   (Tắt / Xanh / Vàng / Tím / Cam). Chỉ ăn trang bị `+5` trở xuống, bỏ qua mề đay/đồ khoá.
-- **Auto nhiệm vụ bang**: công tắc riêng, route về Khu phía Tây (map ID 34) tìm Benjamin rồi chỉ
-  xử lý quest gắn với NPC này; không dùng quest thường từ NPC khác. Kill objective dùng template
-  ID/tiến độ để tìm quái. Chưa hoàn
-  thiện objective vật phẩm và chưa xác minh end-to-end trong HERO.
+- **Auto nhiệm vụ bang**: công tắc riêng, route về Khu phía Tây (map 34) tìm Benjamin rồi chỉ xử lý
+  quest **tên "bang hội"** (không lẫn quest main khác của Benjamin). Kill objective dùng template +
+  tên quái để tìm map săn (text quest chỉ ghi tên quái — tra bảng `plans/quai-theo-map.md`), học
+  `template → map` để lần sau đi thẳng. **Đã xác minh**: nhận quest 1000, route tới map 45
+  "Cổng vào Hệ giới" farm "Quỷ mọc cánh" (cần túi ≥2 ô khi trả thưởng).
+- **Auto nhiệm vụ thường**: công tắc riêng cho nhiệm vụ hàng ngày — NPC **"Zulu" (ID -8) ở map 35
+  "Khu phía Đông"**. Tự nhận/làm/trả các nhiệm vụ hàng ngày (1200/1201/1202), nhận diện theo tên
+  chứa "hàng ngày", hoàn toàn tách khỏi nhiệm vụ bang (bật cái này tự tắt cái kia). Quest săn quái
+  route theo template → map học được; quest thu thập route tới map ghi trong mô tả (vd **Rừng chuột 71**),
+  farm nhặt nguyên liệu tới đủ số, rồi **quay về Zulu trả thưởng**. Đường đi dùng lớp "cạnh thật" tự
+  thu hoạch từ cổng mỗi map; riêng cụm 63–73 (Thành phố cảng…) vào bằng **đi thuyền NPC "Mr Haku"**
+  (Cửa Biển 19 ↔ Thành phố cảng 67, 2 chiều). *Lưu ý: server yêu cầu **túi còn ≥2 ô trống** mới trả
+  được thưởng — tự dọn túi khi đầy.*
+- **Check max chỉ số** (luôn bật, không có nút tắt): mở bảng thông tin 1 trang bị trong Hành Trang →
+  tự so các dòng chỉ số phụ với bảng max theo vị trí/Lv/phái, chèn chữ vàng `(+x)` cạnh dòng chưa max,
+  thêm dòng `Thiếu <tên>: +<max>` và 2 dòng chú thích; món đủ max gắn chữ đỏ `Max chỉ số`. Có bảng max
+  riêng cho vũ khí (theo phái + nguyên tố). Port từ `D:\LogicMaxChiSo`, đã xác minh hiển thị live trong HERO.
 - **ESP / overlay**: chỉ đường tới điểm farm / bảng khu.
 
 ## Menu trong game
@@ -49,6 +62,7 @@ Trong game, góc **trên-phải HUD** có nút **`dt`** — bấm vào để m�
 | `Auto login: Bật/Tắt` | Tự đăng nhập lại khi văng |
 | `Pet an: Tắt/Xanh/Vàng/Tím/Cam` | Tự cho pet ăn trang bị theo màu |
 | `Auto nhiệm vụ bang: Bật/Tắt` | Tự nhận/làm/trả quest gắn với NPC Benjamin |
+| `Auto nhiệm vụ thường: Bật/Tắt` | Tự nhận/làm/trả nhiệm vụ hàng ngày gắn với NPC Zulu (map 35) |
 | `Auto Pho Ban` | Phó bản Ngã Tư Tử Thần: Free / Ngọc(5) / Free+Ngọc |
 | `Auto Me Cung: Bật/Tắt` | Tự chạy mê cung (map 105..115), dùng sao thành 241 |
 | `GoMap` | Chọn map → tự đi bộ tới map đó |
@@ -94,7 +108,55 @@ Khôi phục: copy `backup/snapshot_.../mod/*.java` đè `src/mod/` rồi build 
 
 ## Tiến trình phát triển (nhật ký)
 
-Cập nhật gần nhất: **2026-12-06**.
+Cập nhật gần nhất: **2026-12-08**.
+
+### Auto nhiệm vụ bang chạy được trên acc có bang (2026-12-08)
+- Chọn đúng nhân vật khi auto-login (`hso_char.txt` / `preferCharName`, ưu tiên tên "bongtoi").
+- Chỉ nhận quest **tên "bang hội"**; cố định Benjamin ở map 34; bấm nút "Bang Hội" khi không có "Nhiệm vụ".
+- Tìm map săn cho quest bang: roam ưu tiên map cao (bỏ cụm thuyền 63–73 lượt đầu), timeout bỏ qua map
+  không tới được, khớp cả tên quái trong text; học `template → map` (RMS `hso_hunt`).
+- **Đã xác minh live**: quest 1000 "NV bang hội: đi săn quái vật" (200 "Quỷ mọc cánh", template 70) →
+  route 34→…→45 "Cổng vào Hệ giới" → farm đúng, tiến độ tăng, học `template 70 -> map 45`.
+- Bảng tra quái→map: `plans/quai-theo-map.md`.
+
+### Auto nhiệm vụ thường chạy hết vòng + đi thuyền 2 chiều (2026-12-08)
+- **Đồ thị map — lớp "cạnh thật"**: `HsoMapGraph` thêm `SEEN/REAL/FAIL[92][92]`, `harvest()`,
+  `frontier()`, `usable()`; lưu RMS `hso_graph2`. Mỗi map khi vào sẽ đọc danh sách cổng thật để ghi
+  cạnh thật và bỏ cạnh đoán sai (`graph: harvest ...`, `graph: drop guess ...`). `markBad` chỉ bỏ
+  cạnh thật sau 3 lần thất bại. Đã gỡ 2 cạnh đoán sai `37-68`, `19-37`.
+- **Đi thuyền (cạnh NPC)**: `HsoBoat` tự tới NPC "Mr Haku" và bấm "Đồng ý" để đi
+  **Cửa Biển (19) ↔ Thành phố cảng (67)** (NPC -54 ở map 19, -71 ở map 67). `HsoMapGraph.BOAT` giữ
+  cạnh 2 chiều nên `nextHop` biết đường cả đi lẫn về.
+- **Explorer cho quest thu thập**: khi mục tiêu chưa có đường, `HsoQuest` đi tới map chưa thu hoạch
+  gần nhất (`frontier`) để mở dần đường; có ngân sách hop/phút.
+- **Trả thưởng**: sửa 3 lỗi khiến không trả được — (a) mở menu "Nhiệm vụ" (action 5) khi quest đã
+  FINISH (trước đây `objectivesComplete` = false vì hết bộ đếm); (b) chấp nhận trang mô tả `bl.r == 1`
+  khi trả; (c) không xoá `pendingConfirmQuestId` mỗi tick khi đang có quest (khiến dialog xác nhận
+  không bao giờ được bấm).
+- **Đã xác minh live (HERO)**: nhận NV 1200 "tìm dược thảo" → đi thuyền 19→67 → 70→64→**Rừng chuột 71**
+  → farm **Chuột xanh (template 115)** tới đủ 50/50 → đi thuyền về 67→19 → 24→23→20→34→33→**Zulu (map 35)**
+  → mở "Nhiệm vụ" → "Hoàn thành". Bước trả thưởng chỉ vướng **server yêu cầu túi ≥2 ô trống** (dialog
+  "Hành trang trống ít nhất 2 ô"); dọn túi là xong. **Không** làm auto bán/vứt đồ (theo quyết định).
+- Marker test: `hso_nvthuong.txt`, `hso_npcdump.txt`; `HsoState` thêm `mobName`/`item*` và debug dump
+  in cả tên quái + vật phẩm rơi để dò map/nguyên liệu.
+
+### Tách 2 chức năng nhiệm vụ + Check max chỉ số (2026-12-08)
+- **Check max chỉ số**: `HsoMaxStat.java` port từ `D:\LogicMaxChiSo` (bảng max theo vị trí/Lv/phái +
+  DP khớp mềm + bảng vũ khí), `HsoItemInfo.java` chèn chú thích vào panel `dx` (hook
+  `dx.b(n,boolean)` qua injector). Chữ vàng `(+x)` ghi vào `aE/aH`, dòng thiếu ghi vào `aD`, panel
+  tự kéo lên bằng `aN -= added*er.aj` để không bị nút Menu/Hủy đè. **Đã xác minh live trong HERO**:
+  "Mũ áo ảnh [Sát thủ] Lv72" hiện `+ Máu: 17% (+3.4%)` + dòng `Thiếu Tự phục hồi máu`.
+- **Tách nhiệm vụ**: `HsoQuest` giờ chạy 2 chế độ qua `daily()` — bang (Benjamin, map 34) và thường
+  (hàng ngày, NPC "Zulu" ID -8, map 35). Menu có 2 mục riêng, loại trừ nhau; cờ `guildQuestOn` và
+  `dailyQuestOn`. `HsoAutoFarm.enableGameAuto()` và hồi sinh áp dụng cho cả 2.
+- NPC Zulu = `-8` ở map 35 "Khu phía Đông" (tra bằng marker `hso_npcdump.txt`).
+- **Đã xác minh logic NV thường**: engine tự nhận nhiệm vụ 1202 "NV hàng ngày: đi săn quái vật",
+  route tới map 39 "Vách đá cheo leo", thấy đúng quái template 63, học map săn. Tiến độ chưa tăng do
+  acc test yếu chết ngay ở map 39 — cần acc khoẻ hơn để xác minh đủ 100/100 + trả quest.
+- Marker test thêm: `hso_nvthuong.txt` (bật NV thường), `hso_npcdump.txt` (dump NPC map),
+  `hso_openbag.txt` (mở Hành Trang + chọn trang bị), `hso_resume.txt`.
+- Công cụ test: `tools/desk/fgclick.ps1` (focus HERO bằng ALT + click) và `tools/desk/herocap.ps1`
+  (PrintWindow + topmost) — dùng khi phần mềm net bị chiếm foreground.
 
 ### Auto Phó Bản — vừa tích hợp, cần kiểm thử trong game
 - Đã reverse engineer `DAO_HSO_COMPAT_x1_standalone.jar`, class `a.aS` và `a.AUTO`,
@@ -172,9 +234,10 @@ Cập nhật gần nhất: **2026-12-06**.
   tự đánh quái quanh mốc "Thiên thạch". (Đã port từ DAO_HSO_COMPAT, chưa xác nhận end-to-end HERO.)
 - **Auto Mê Cung**: menu `Auto Me Cung` (`HsoMecung`). Tự dùng "sao thành" (item 241) ở map 1/33/67/93,
   tự đi các map 105..115, tự thử cửa map 109/112, ra map 108 thì gửi lệnh NPC -87. Port từ DAO_HSO_COMPAT.
-- **Auto NV (đang mở rộng)**: state machine `ACCEPT/WORK/RETURN/RECOVER`; dùng `bl.D/E/F`
-  theo dõi objective, target quái theo template, parse map duy nhất từ mô tả và dùng route BFS.
-  Chưa xác nhận luồng nhận/trả thưởng thực tế trong HERO.
+- **Auto NV**: state machine `ACCEPT/WORK/RETURN/RECOVER`; dùng `bl.D/E/F` theo dõi objective,
+  target quái theo template, parse map từ mô tả và route BFS + "cạnh thật"/đi thuyền. **Đã xác nhận
+  live** vòng NV thường (nhận → đi thuyền → farm → đủ → đi thuyền về → tới NPC → "Hoàn thành"),
+  chỉ còn bước trả thưởng vướng quy tắc túi ≥2 ô trống của server.
 - Sửa lỗi bấm nhầm **"Kho bang"**: chỉ bấm mục có "NV bang"/"săn quái"/"nguyên liệu"/"tìm kiếm",
   bỏ qua mục có chữ "kho".
 - Build 1 file: `release/KnightOnline_v404.jar` (tự cập nhật sau mỗi lần build).

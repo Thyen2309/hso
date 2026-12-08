@@ -18,6 +18,14 @@ public final class HsoMapGraph {
     private static final int[] L_Y = new int[96];
     private static int learnedCount;
     private static boolean loaded;
+    // Lop canh THAT: map da "thu hoach" danh sach cong that -> REAL[map][*].
+    private static final boolean[] SEEN = new boolean[92];
+    private static final boolean[][] REAL = new boolean[92][92];
+    // Dem so lan di qua cong that bi that bai (cong co that nhung vi tri/di chuyen loi).
+    private static final byte[][] FAIL = new byte[92][92];
+    private static boolean loaded2;
+    // Canh di bang NPC/thuyen (khong phai cong map): vi du Cua Bien(19) -> Thanh pho cang(67).
+    private static final boolean[][] BOAT = new boolean[92][92];
 
     private HsoMapGraph() {
     }
@@ -33,6 +41,20 @@ public final class HsoMapGraph {
     public static void markBad(int n2, int n3) {
         if (!HsoMapGraph.valid(n2) || !HsoMapGraph.valid(n3)) {
             return;
+        }
+        HsoMapGraph.ensureLoaded2();
+        if (SEEN[n2]) {
+            // Map da thu hoach: chi co REAL[n2][n3] moi la canh that.
+            if (!REAL[n2][n3]) {
+                return; // khong phai canh that -> khong co gi de danh dau
+            }
+            if (FAIL[n2][n3] < 3) {
+                ++FAIL[n2][n3];
+                if (FAIL[n2][n3] < 3) {
+                    HsoLog.i("graph: that bai " + n2 + "-" + n3 + " lan " + FAIL[n2][n3]);
+                    return; // cong co that, chi la di chuyen loi -> thu lai
+                }
+            }
         }
         HsoMapGraph.BAD[n2][n3] = 1;
         HsoMapGraph.BAD[n3][n2] = 1;
@@ -62,7 +84,7 @@ public final class HsoMapGraph {
         while (n4 < n5) {
             int n6 = nArray3[n4++];
             for (int i2 = 0; i2 < 92; ++i2) {
-                if (LINK[n6][i2] == 0 || BAD[n6][i2] != 0 || nArray[i2] >= 0) continue;
+                if (!HsoMapGraph.usable(n6, i2) || nArray[i2] >= 0) continue;
                 nArray[i2] = nArray[n6] + 1;
                 int n7 = nArray2[i2] = n6 == n2 ? i2 : nArray2[n6];
                 if (i2 == n3) {
@@ -119,7 +141,7 @@ public final class HsoMapGraph {
         while (head < tail) {
             int cur = order[head++];
             for (int i2 = 0; i2 < 92; ++i2) {
-                if (LINK[cur][i2] == 0 || BAD[cur][i2] != 0 || dist[i2] >= 0) continue;
+                if (!HsoMapGraph.usable(cur, i2) || dist[i2] >= 0) continue;
                 dist[i2] = dist[cur] + 1;
                 order[tail++] = i2;
             }
@@ -179,6 +201,7 @@ public final class HsoMapGraph {
             return;
         }
         HsoMapGraph.add(n2, n3);
+        REAL[n2][n3] = true;
         HsoMapGraph.BAD[n2][n3] = 0;
         HsoMapGraph.BAD[n3][n2] = 0;
         if (n4 < 0 || n5 < 0) {
@@ -245,6 +268,7 @@ public final class HsoMapGraph {
         catch (Throwable throwable) {
             HsoLog.i("graph: khong doc duoc RMS (" + throwable + ")");
         }
+        HsoMapGraph.ensureLoaded2();
     }
 
     private static void save() {
@@ -271,6 +295,161 @@ public final class HsoMapGraph {
         catch (Throwable throwable) {
             HsoLog.e("graph: save RMS: " + throwable);
         }
+    }
+
+    // ---------------- Lop canh THAT (harvest) ----------------
+
+    /** Canh (a->b) co dung duoc khong: uu tien canh THAT khi map da thu hoach. */
+    private static boolean usable(int a, int b) {
+        if (a < 0 || a >= 92 || b < 0 || b >= 92) return false;
+        if (BAD[a][b] != 0) return false;
+        if (BOAT[a][b]) return true;
+        if (SEEN[a]) return REAL[a][b];
+        return LINK[a][b] != 0;
+    }
+
+    public static boolean isSeen(int id) {
+        return id >= 0 && id < 92 && SEEN[id];
+    }
+
+    /** Thu hoach danh sach cong THAT cua 1 map: bo canh doan sai + ghi canh that.
+     *  complete=true khi MOI cong deu giai duoc map dich (luc do moi dam bo canh doan). */
+    public static void harvest(int map, int[] targets, int n, boolean complete) {
+        if (!valid(map)) return;
+        ensureLoaded2();
+        for (int i = 0; i < n; ++i) {
+            int t = targets[i];
+            if (valid(t) && t != map) {
+                REAL[map][t] = true;
+                FAIL[map][t] = 0;
+            }
+        }
+        if (!complete) {
+            HsoLog.i("graph: harvest (partial) " + map + " -> n=" + n);
+            return;
+        }
+        boolean[] present = new boolean[92];
+        int cnt = 0;
+        StringBuffer sb = new StringBuffer();
+        for (int i = 0; i < n; ++i) {
+            int t = targets[i];
+            if (!valid(t) || t == map) continue;
+            if (!present[t]) {
+                present[t] = true;
+                if (cnt++ > 0) sb.append(',');
+                sb.append(t);
+            }
+        }
+        SEEN[map] = true;
+        for (int t = 0; t < 92; ++t) {
+            if (t == map) continue;
+            if (!present[t] && LINK[map][t] != 0 && !REAL[map][t]) {
+                LINK[map][t] = 0;
+                HsoLog.i("graph: drop guess " + map + "-" + t);
+            }
+        }
+        save2();
+        HsoLog.i("graph: harvest " + map + " -> [" + sb.toString() + "]");
+    }
+
+    /** BFS tren canh THAT: tra ve cac map CHUA thu hoach, gan nhat truoc. */
+    public static int[] frontier(int from) {
+        if (!valid(from)) return new int[0];
+        ensureLoaded2();
+        int[] dist = new int[92];
+        int[] q = new int[92];
+        for (int i = 0; i < 92; ++i) dist[i] = -1;
+        int head = 0;
+        int tail = 0;
+        dist[from] = 0;
+        q[tail++] = from;
+        int[] tmp = new int[92];
+        int m = 0;
+        while (head < tail) {
+            int cur = q[head++];
+            for (int i = 0; i < 92; ++i) {
+                if (!usable(cur, i) || dist[i] >= 0) continue;
+                if (isHuntingMap(i) && !SEEN[i]) tmp[m++] = i;
+                dist[i] = dist[cur] + 1;
+                q[tail++] = i;
+            }
+        }
+        int[] out = new int[m];
+        System.arraycopy(tmp, 0, out, 0, m);
+        return out;
+    }
+
+    // ---------------- RMS hso_graph2 (SEEN + REAL) ----------------
+
+    private static void ensureLoaded2() {
+        if (loaded2) return;
+        loaded2 = true;
+        try {
+            RecordStore rs = RecordStore.openRecordStore("hso_graph2", true);
+            if (rs.getNumRecords() > 0) {
+                byte[] b = rs.getRecord(1);
+                DataInputStream in = new DataInputStream(new ByteArrayInputStream(b));
+                int maps = in.readUnsignedByte();
+                for (int i = 0; i < maps; ++i) {
+                    int map = in.readUnsignedByte();
+                    int c = in.readUnsignedByte();
+                    if (!valid(map)) {
+                        for (int k = 0; k < c; ++k) in.readUnsignedByte();
+                        continue;
+                    }
+                    SEEN[map] = true;
+                    for (int k = 0; k < c; ++k) {
+                        int t = in.readUnsignedByte();
+                        if (valid(t)) REAL[map][t] = true;
+                    }
+                }
+                in.close();
+                HsoLog.i("graph: load2 xong (seed seen maps)");
+            }
+            rs.closeRecordStore();
+        } catch (Throwable t) {
+            // ignore
+        }
+    }
+
+    private static void save2() {
+        try {
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            DataOutputStream out = new DataOutputStream(bos);
+            int maps = 0;
+            for (int i = 0; i < 92; ++i) if (SEEN[i]) ++maps;
+            out.writeByte(maps);
+            for (int i = 0; i < 92; ++i) {
+                if (!SEEN[i]) continue;
+                out.writeByte(i);
+                int c = 0;
+                for (int t = 0; t < 92; ++t) if (REAL[i][t]) ++c;
+                out.writeByte(c);
+                for (int t = 0; t < 92; ++t) if (REAL[i][t]) out.writeByte(t);
+            }
+            out.close();
+            byte[] b = bos.toByteArray();
+            RecordStore rs = RecordStore.openRecordStore("hso_graph2", true);
+            if (rs.getNumRecords() == 0) rs.addRecord(b, 0, b.length);
+            else rs.setRecord(1, b, 0, b.length);
+            rs.closeRecordStore();
+        } catch (Throwable t) {
+            HsoLog.e("graph: save2: " + t);
+        }
+    }
+
+    /** Xoa du lieu da hoc + da thu hoach (de test lai tu dau). */
+    public static void resetLearned() {
+        for (int i = 0; i < 92; ++i) {
+            SEEN[i] = false;
+            for (int j = 0; j < 92; ++j) {
+                REAL[i][j] = false;
+                FAIL[i][j] = 0;
+            }
+        }
+        loaded2 = true;
+        save2();
+        HsoLog.i("graph: reset learned");
     }
 
     static {
@@ -340,8 +519,8 @@ public final class HsoMapGraph {
         HsoMapGraph.add(86, 87);
         HsoMapGraph.add(67, 19);
         HsoMapGraph.add(67, 68);
-        HsoMapGraph.add(68, 37);
-        HsoMapGraph.add(19, 37);
+        // 37 that ra chi noi "Doi Cat"(21) va "Con Duong hiem tro"(38); 37-68 va 37-19 la doan sai.
+        // harvest se tu bo cac canh doan sai khi map duoc thu hoach.
         HsoMapGraph.add(63, 64);
         HsoMapGraph.add(63, 65);
         HsoMapGraph.add(63, 70);
@@ -361,6 +540,9 @@ public final class HsoMapGraph {
         HsoMapGraph.add(76, 77);
         HsoMapGraph.add(77, 78);
         HsoMapGraph.add(78, 79);
+        // Di thuyen: NPC "Mr Haku" o Cua Bien (19) <-> Thanh pho cang (67).
+        HsoMapGraph.BOAT[19][67] = true;
+        HsoMapGraph.BOAT[67][19] = true;
     }
 }
 

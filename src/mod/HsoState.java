@@ -4,6 +4,7 @@
 public final class HsoState {
     public boolean loading;
     public boolean isDead;
+    public String playerName = "";
     public boolean reviveDialogVisible;
     public boolean autoOn;
     public boolean moving;
@@ -28,6 +29,14 @@ public final class HsoState {
     public int[] mobX = new int[64];
     public int[] mobY = new int[64];
     public int[] mobHp = new int[64];
+    public String[] mobName = new String[64];
+
+    // Vat pham roi tren dat (cQ == 3) - de nhat dung vat pham nhiem vu.
+    public int itemCount;
+    public int[] itemId = new int[32];
+    public String[] itemName = new String[32];
+    public int[] itemX = new int[32];
+    public int[] itemY = new int[32];
 
     public int npcCount;
     public int[] npcId = new int[32];

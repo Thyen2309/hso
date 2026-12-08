@@ -64,6 +64,84 @@ Build sẽ: compile stub → compile `src\mod\*.java` → compile injector → c
 
 ## 3. Lịch sử những gì đã làm (theo thứ tự)
 
+### Cập nhật 2026-12-08 — Auto NV bang (NPC Benjamin) chạy được trên acc có bang
+- **Chọn đúng nhân vật**: `HsoReconnect.preferCharName` + marker `%TEMP%\hso_char.txt` (nội dung = tên);
+  `autoSelectIsland` dò `di.f` (danh sách `ce`, tên ở `ce.cX`) chọn nhân vật khớp tên (vd "bongtoi").
+  `HsoState.playerName` (từ `cy.g.cX`) in ra dump để xác nhận đang ở đúng char.
+- **Guild quest = tên chứa "bang hội"**: `findTargetQuest`/`findTargetOffered` chỉ nhận quest có tên
+  "bang hội" (tránh nhận nhầm quest main khác cũng do Benjamin giao, vd "Hành trình săn tìm Quái Vật
+  trong sa mạc" id 21). `isGuildQuestName()`.
+- **Benjamin cố định ở map 34**: `rememberTarget` chỉ học `benjaminNpcId` khi ở `BENJAMIN_MAP_ID=34`
+  (trước đây gặp "Benjamin" khác, id -79, ở map cao làm lệch NPC mục tiêu → không track được).
+- **Menu Benjamin**: khi không có mục "Nhiệm vụ" (action 5), mod bấm nút chính "Bang Hội" (action 4)
+  để mở menu bang (`eo a=4, e=by`). `HsoBoat.clickDestination` bỏ qua menu của chính mod
+  (Goback/GoMap/Xem log/Auto…) để không bấm nhầm.
+- **Tìm map săn cho quest bang (text chỉ ghi TÊN quái, không ghi map)**:
+  - Roam ưu tiên **map cao (id lớn)**, lượt 1 bỏ cụm đi thuyền 63–73, lượt 2 mới tới cụm đó;
+    loại map mê cung/phó bản/đấu trường/làng "Chuẩn bị" (`isRoamExcluded`).
+  - Thêm **timeout 45s bỏ qua map không tới được** (`roamMoveTarget/roamMoveStart`) — tránh kẹt ở cổng.
+  - `nearestRequiredMob` khớp cả **tên quái xuất hiện trong text quest** (phòng khi template lệch),
+    qua `questTextLower`.
+  - Học được thì lưu `template -> map` (`hoc map san template=70 -> map 45`), RMS `hso_hunt`.
+- **Đã xác minh live (HERO)**: char **bongtoi** (có bang) → nhận quest **1000 "NV bang hội: đi săn quái
+  vật"** (cần 200 **"Quỷ mọc cánh"**, template 70) → route **34→20→23→24→22→42→43→44→45 "Cổng vào Hệ giới"**
+  → farm đúng `70"Quỷ mọc cánh"`, tiến độ tăng (…→18/200…), mod học `template 70 -> map 45`.
+- Bảng tra **quái → level → map** (người dùng gửi) lưu ở `plans/quai-theo-map.md` — quest bang chỉ ghi
+  tên quái nên bảng này để tra map. (vd Quỷ mọc cánh → "Cổng vào Hạ giới" = id 45).
+- Lưu ý: tắt marker `hso_questmap_<id>` khi không cần ép map; map săn đã học tự lưu.
+
+### Cập nhật 2026-12-08 — Auto NV thường chạy hết vòng (đi thuyền 2 chiều + trả thưởng)
+- **Đồ thị map — lớp "cạnh thật" (`HsoMapGraph.java`)**: thêm `SEEN/REAL/FAIL[92][92]`, `usable(a,b)`,
+  `harvest(map, targets, n, complete)`, `frontier(from)`, `isSeen`, `resetLearned()`; lưu RMS `hso_graph2`.
+  Vào map nào thì đọc cổng thật của map đó (`HsoAutoFarm.tryHarvest`) để ghi cạnh thật và **bỏ cạnh đoán sai**
+  (`graph: harvest M -> [...]`, `graph: drop guess A-B`). `markBad` chỉ bỏ cạnh thật sau 3 lần fail; map chưa
+  thu hoạch vẫn dùng cạnh đoán (`LINK`). Đã gỡ 2 cạnh đoán sai `37-68`, `19-37`. `nextHop`/`bfsOrder` dùng `usable`.
+- **Đi thuyền (`HsoBoat.java`)**: tự đi tới NPC **"Mr Haku"** rồi bấm "Đồng ý" để đi **Cửa Biển (19) ↔ Thành phố cảng (67)**
+  (id -54 ở map 19, -71 ở map 67). `HsoMapGraph.BOAT[19][67]` + `BOAT[67][19]` (2 chiều) nên `nextHop` biết cả đi lẫn về.
+  Hook trong `HsoAutoFarm.doGoTo`: nếu `HsoBoat.needed(s, nextHop)` thì giao cho `HsoBoat.tick`.
+- **Explorer quest thu thập (`HsoQuest.java`)**: quest `m==0` nếu chưa có đường tới map đích thì đi tới map CHƯA
+  thu hoạch gần nhất (`HsoMapGraph.frontier`), ngân sách `exploreHops<40` / 10 phút; tới map đích thì dừng farm
+  và bật Auto game (`HsoAutoFarm.gameAuto()`); nhả route (`cancelQuestRoute`).
+- **Sửa 3 lỗi trả thưởng** (khi quest vào `bl.j` FINISH, không còn bộ đếm):
+  1. mở menu "Nhiệm vụ" (action `eo.f==5`) khi `finishedGuildQuest()!=null` chứ không chỉ `objectivesComplete`;
+  2. `findTargetQuestPage` chấp nhận trang `bl.r==1` (bỏ điều kiện `r==0`);
+  3. `updatePhase` **không** xoá `pendingConfirmQuestId` mỗi tick khi đang có quest (chỉ xoá khi quá hạn 8s),
+     nhờ đó `handleAcceptConfirm` bấm được dialog xác nhận (`dz`, gửi packet 52).
+- **Đã xác minh live (HERO)**: nhận NV 1200 "tìm dược thảo" (NPC Zulu -8, map 35) → boat 19→67 → 70→64→
+  **Rừng chuột 71** → farm **Chuột xanh (template 115)**, tiến độ lên đủ 50/50 → phase RETURN → boat 67→19 →
+  24→23→20→34→33→35 → bấm "Nhiệm vụ" → "Hoàn thành".
+- **Chặn còn lại (không phải lỗi mod)**: server yêu cầu **túi ≥2 ô trống** mới trả thưởng — dialog
+  "Hành trang trống ít nhất 2 ô". Theo quyết định của user: **không** làm auto bán/vứt đồ; user tự dọn túi.
+- `HsoState` thêm `mobName[]` (tên quái) và `item*` (vật phẩm rơi, `cQ==3`); `HsoAdapter.readItems`; debug dump in
+  tên quái + item để dò map/nguyên liệu. Thêm probe `NV bang menu detail` (f/e/r của từng mục menu quest).
+
+### Cập nhật 2026-12-08 — Check max chỉ số + tách NV bang / NV thường
+- **Check max chỉ số** (`HsoMaxStat.java` + `HsoItemInfo.java`):
+  - Port bảng max + thuật toán DP từ `D:\LogicMaxChiSo\MaxChiSo.java` (giữ nguyên `check`, `rowsFor`,
+    `weaponGroup`, `elementOf`; thêm `Res`, `Row`, `checkBest`, `elementOf` public).
+  - `HsoMaxStat.java` compile riêng bằng `-encoding UTF-8` (không `-source 1.4`) vì dùng varargs/enhanced-for.
+  - Injector thêm hook ở **đầu `dx.b(n, boolean)`** → `HsoItemInfo.onPaint(dx)` (`tools/src/Inject.java`,
+    `patchDxInfoPanel`). Bảng `dx` field mapping đã xác nhận: `aD`=mContent, `aG`=mcolor, `aE`=mSubContent,
+    `aH`=mSubColor, `aJ`=name, `aM/aN`=x/y, `aK`=wContent.
+  - `HsoItemInfo.onPaint` dò ngược ra item bằng địa chỉ mảng (`item.k == panel.aD`, quét `ax.ai` + `ax.ah`),
+    chèn chữ vàng `(+x)` vào `aE/aH`, dòng `Thiếu...` vào `aD`, kéo panel lên `aN -= added*er.aj`.
+    Cache `lastPanel/lastSrcK/lastOutD` để idempotent (game vẽ lại mỗi frame).
+  - **Đã xác minh live trong HERO**: "Mũ áo ảnh [Sát thủ] Lv72" hiện `+ Máu: 17% (+3.4%)`.
+- **Tách nhiệm vụ**: `HsoQuest` chạy 2 chế độ qua `daily()`. Thêm `HsoAutoFarm.dailyQuestOn`, menu id 99
+  `Auto nhiệm vụ thường`; `guildQuestOn` (id 86). Bật cái này tự tắt cái kia. Cả 2 đều `enableGameAuto()`
+  và auto hồi sinh. `isRequiredMonster` tính cả 2 chế độ.
+  - NPC NV thường = **"Zulu" (id -8) ở map 35 "Khu phía Đông"** (`DAILY_NPC_MAP_ID=35`); học id từ quest
+    tên chứa "hàng ngày" (`isDailyName`), fallback tên "zulu".
+  - **Đã xác minh logic**: tự nhận quest 1202, route map 39 "Vách đá cheo leo", thấy quái template 63,
+    học map săn. Tiến độ 0/100 do acc test yếu chết ngay ở map 39.
+  - Loại `bl.m`: 1 = săn quái (gating theo template), 0 = thu thập (route tới map mô tả rồi để Auto farm),
+    3 = nhánh client dùng packet trực tiếp.
+- Marker test: `hso_nvthuong.txt`, `hso_npcdump.txt`, `hso_openbag.txt`, `hso_resume.txt`,
+  `hso_itemtest.txt`, `hso_auto_nv.txt`, `hso_gomap_<id>.txt`, `hso_questmap_<id>.txt`.
+- Công cụ điều khiển máy tính: `tools/desk/fgclick.ps1` (ALT + SetForegroundWindow + Robot click) và
+  `tools/desk/herocap.ps1` (PrintWindow + topmost) — cần khi phần mềm quản lý net (FuBill/FNet) giữ
+  foreground, chặn click/capture thường.
+
 ### Cập nhật 2026-12-06 — đang xử lý thanh 6 ô / HERO báo lỗi MIDlet
 - Nguồn build chính: `D:\hso\src\mod`, `D:\hso\tools\src\Inject.java`.
 - `HsoSkillSlots.ensure()` copy 5 ô cũ sang mảng 6 ô cho cả 3 tab; ô thứ sáu khởi tạo trống.
@@ -179,7 +257,8 @@ Build sẽ: compile stub → compile `src\mod\*.java` → compile injector → c
 - `HsoAdapter.java` — đọc state (map, vị trí, HP, portal, NPC cQ>=2, khu), di chuyển A*, nói (`say`), đổi khu, xin danh sách khu, đóng menu.
 - `HsoState.java` — snapshot. `HsoSpot.java` — điểm farm (map,x,y,channel).
 - `HsoBrain.java` — quyết định; bán kính 40px khi goback.
-- `HsoMapGraph.java` — đồ thị map + RMS `hso_graph`.
+- `HsoMapGraph.java` — đồ thị map + RMS `hso_graph`; lớp "cạnh thật" `SEEN/REAL/FAIL` + `harvest/frontier` (RMS `hso_graph2`); cạnh đi thuyền `BOAT`.
+- `HsoBoat.java` — đi thuyền NPC "Mr Haku": Cửa Biển (19) ↔ Thành phố cảng (67), 2 chiều.
 - `HsoConfig.java` — hằng số (FARM_RADIUS_PX=144, ARRIVE_RADIUS_PX=40, ...).
 - `HsoAutoFarm.java` — vòng lặp chính, goback, GoMap, đổi khu, gọi combat/menu; điểm vào `tick()`.
 - `HsoCombat.java` — tự đánh/skill.
@@ -187,6 +266,10 @@ Build sẽ: compile stub → compile `src\mod\*.java` → compile injector → c
 - `HsoOverlay.java` — nút `dt` trên HUD + touch + ESP path/điểm farm/bảng khu.
 - `HsoMenu.java` — menu mod riêng (6 mục), mở bằng nút `dt`, tự mở lại.
 - `HsoReconnect.java` — tự đăng nhập lại khi mất kết nối (12s/lần).
+- `HsoQuest.java` — auto NV bang (Benjamin) + NV thường (Zulu) trong 1 máy trạng thái 2 chế độ; có explorer cho quest thu thập.
+- `HsoMaxStat.java` — bảng max chỉ số + DP khớp khuôn (port từ `D:\LogicMaxChiSo`).
+- `HsoItemInfo.java` — chèn chú thích max chỉ số vào panel `dx` (Hành Trang), luôn bật.
+- `HsoDungeon.java`, `HsoMecung.java`, `HsoSkillSlots.java` — Auto Phó Bản / Auto Mê Cung / 6 ô skill.
 - `HsoLog.java` — log `[HSO]`, xem trong game.
 
 11. **Goback không kẹt map rộng** (mới nhất, sau pet):
