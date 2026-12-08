@@ -68,6 +68,49 @@ public final class HsoQuest {
     private static int exploreHops;
     private static long exploreStart;
     private static int exploreLastMap = -1;
+    private static int lastMonsterMap = -1;
+
+    // Bảng tên quái (đã bỏ dấu, chữ thường) -> map id nội bộ. Nguồn: Danh_Sach_Quai_Level_Map.xlsx.
+    // Dùng để quest bang (text chỉ ghi TÊN quái) biết ngay map, khỏi phải roaming dò.
+    private static final String[] MONSTER_KEY = {
+        "smiley", "\u1ed1c s\u00ean", "l\u1eeda ma tr\u01a1i", "chu\u1ed9t hang \u0111\u1ed9ng",
+        "n\u1ea5m \u0103n gi\u00e1c", "c\u00e2y qu\u00e1i v\u1eadt", "ch\u00f3 \u0111i\u00ean", "s\u00f3i x\u00e1m",
+        "chu\u1ed9t ba m\u1eaft", "b\u1ecd s\u00e1t th\u1ee7", "s\u00ean xanh", "ong kh\u1ed5ng l\u1ed3",
+        "m\u00e8o v\u00e0ng", "b\u1ea1ch tu\u1ed9c gai", "c\u00e1o xanh", "cua \u0111\u00e1",
+        "t\u00f4m qu\u1ef7", "th\u1ee7y qu\u00e1i", "nh\u1ec7n \u0111\u1ea7m l\u1ea7y", "qu\u1ea3 b\u00ed ma",
+        "b\u1ecd c\u1ea1p m\u00e1u", "giun qu\u00e1i th\u00fa", "d\u01a1i hang \u0111\u1ed9ng", "s\u00f3i b\u1ea5t t\u1eed",
+        "ru\u1ed3i h\u00fat m\u00e1u", "ma c\u00e2y", "n\u01b0\u1edbc \u0111\u1ed9c", "c\u00e2y \u0103n th\u1ecbt",
+        "hoa x\u00fac tu", "c\u1ea7u qu\u1ef7", "t\u1eafc k\u00e8", "ong s\u00e1t th\u1ee7",
+        "guardian", "d\u01a1i m\u1eb7t ng\u01b0\u1eddi", "chi\u1ebfn binh ma", "v\u1ec7 s\u0129 h\u1eafc \u00e1m",
+        "k\u1ebb gi\u1eef m\u1ed9", "ma b\u1ea5t t\u1eed", "th\u1ea7y ph\u00f9 th\u1ee7y", "x\u00e1c \u01b0\u1edbp",
+        "t\u1eed th\u1ea7n", "x\u00e1c \u01b0\u1edbp ng\u00e0n n\u0103m", "nh\u1ec7n v\u00e0ng", "ma ng\u1ee5y trang",
+        "b\u1ecd x\u01b0\u01a1ng kh\u00f4", "s\u01b0 t\u1eed sa m\u1ea1c", "\u1ed1c s\u00ean c\u00e1t", "th\u1eb1n l\u1eb1n \u0111\u1ecf",
+        "b\u1ecd c\u1ea1p v\u00e0ng", "qu\u00e1i v\u1eadt gi\u00e1p gai", "ng\u01b0\u1eddi \u0111\u00e1", "qu\u1ef7 nh\u00e2n",
+        "qu\u00e1i v\u1eadt \u0111\u1ea7u b\u00f2", "l\u00ednh h\u1eafc \u00e1m", "s\u00f3c gai", "\u0111ao ph\u1ee7",
+        "t\u1eafc k\u00e8 bay", "n\u1ea5m d\u1ea1 xoa", "th\u1ecf n\u00fai", "kh\u1ec9 \u0103n th\u1ecbt",
+        "r\u1ed3ng bay", "d\u01a1i ch\u00faa", "n\u1ea5m cao nguy\u00ean", "ma s\u00ecnh l\u1ea7y",
+        "s\u00f3c nhanh nh\u1eb9n", "th\u1eb1n l\u1eb1n bay", "n\u1ea5m u s\u1ea7u", "qu\u1ef7 m\u1ecdc c\u00e1nh",
+        "chu\u1ed9t \u0111i\u00ean", "r\u00f9a mai th\u00e9p", "chi\u1ebfn binh n\u1ed5i lo\u1ea1n", "s\u00ean th\u00e2y ma",
+        "th\u1ed5 d\u00e2n \u0111\u1ea7u ba", "th\u1ecf bay", "ma c\u00e2y m\u1eadp", "nh\u00e2n s\u00e2m",
+        "\u0111\u1ea7u l\u00e2u tr\u1eafng", "ki\u1ebfn c\u00e0ng", "ru\u1ed3i", "skelonton",
+        "g\u00e0 l\u1eeda", "chu\u1ed9t xanh", "heo t\u00edm", "medusa",
+        "chimera", "c\u00e2y ma", "nh\u1ec7n \u0111\u1ecf", "x\u01b0\u01a1ng xanh",
+        "hoa \u0111\u1ea7u \u0111\u1ecf", "d\u01a1i m\u1eaft l\u1ed3i", "cua b\u1ec3", "b\u1ecd c\u1ea1p x\u00e1m",
+        "chu\u1ed9t hang", "qu\u1ef7 m\u1eb7t x\u1ec7", "qu\u1ef7 n\u00e2u", "l\u00ednh x\u01b0\u01a1ng tr\u1eafng",
+        "nh\u00e2n s\u01b0", "ma m\u1eaft \u0111\u1ecf", "b\u00f2 \u0111i\u00ean", "qu\u1ef7 gi\u00e1p",
+        "m\u1ef1c ma", "d\u00ea ma", "x\u01b0\u01a1ng ma",
+    };
+    private static final int[] MONSTER_MAP = {
+        0, 3, 4, 4, 5, 6, 7, 7, 8, 8, 9, 10,
+        11, 11, 12, 12, 13, 14, 15, 15, 16, 16, 17, 18,
+        25, 25, 25, 26, 26, 26, 27, 27, 28, 29, 29, 29,
+        30, 30, 30, 31, 31, 32, 20, 20, 23, 23, 24, 24,
+        22, 21, 19, 19, 47, 42, 37, 42, 37, 43, 38, 43,
+        38, 44, 39, 44, 39, 45, 40, 45, 40, 45, 41, 45,
+        41, 51, 52, 51, 52, 63, 71, 66, 64, 71, 73, 63,
+        64, 65, 66, 65, 72, 72, 73, 74, 74, 75, 75, 76,
+        76, 77, 77, 78, 78, 79, 79,
+    };
 
     private HsoQuest() {
     }
@@ -898,6 +941,14 @@ public final class HsoQuest {
             ++huntLearned;
             HsoLog.i("Auto NV: dung map san mac dinh template=61 -> map 38");
         }
+        // NV bang 1000 "di san quai vat": "Quy moc canh" (template 70) o map 45
+        // "Cong vao He gioi" (da xac minh live tren HERO 2026-12-08).
+        if (learnedMapFor(70) < 0 && huntLearned < HUNT_TEMPLATE.length) {
+            HUNT_TEMPLATE[huntLearned] = 70;
+            HUNT_MAP[huntLearned] = 45;
+            ++huntLearned;
+            HsoLog.i("Auto NV: dung map san mac dinh template=70 -> map 45");
+        }
     }
 
     private static void saveHunt() {
@@ -1045,7 +1096,62 @@ public final class HsoQuest {
                 ambiguous = true;
             }
         }
-        return ambiguous ? -1 : bestMap;
+        if (ambiguous) {
+            return -1;
+        }
+        if (bestMap >= 0) {
+            return bestMap;
+        }
+        // Khong co ten map trong text: tra TEN QUAI (quest bang chi ghi ten quai, khong ghi map).
+        return mapForMonster(description);
+    }
+
+    /** Tra map id theo TEN quai xuat hien trong text (bang MONSTER_KEY/MONSTER_MAP). */
+    private static int mapForMonster(String description) {
+        String d = normText(description);
+        if (d.length() == 0) {
+            return -1;
+        }
+        int best = -1;
+        int bestLen = 0;
+        boolean ambiguous = false;
+        for (int i = 0; i < MONSTER_KEY.length && i < MONSTER_MAP.length; ++i) {
+            String k = MONSTER_KEY[i];
+            if (k.length() < 3) continue;
+            if (d.indexOf(k) < 0) continue;
+            if (k.length() > bestLen) {
+                bestLen = k.length();
+                best = MONSTER_MAP[i];
+                ambiguous = false;
+            } else if (k.length() == bestLen && MONSTER_MAP[i] != best) {
+                ambiguous = true;
+            }
+        }
+        if (ambiguous) return -1;
+        if (best >= 0 && best != lastMonsterMap) {
+            lastMonsterMap = best;
+            HsoLog.i("Auto NV: ten quai -> map " + best + " (" + HsoMapGraph.name(best) + ")");
+        }
+        return best;
+    }
+
+    /** Chuan hoa text: chu thuong, gop khoang trang, bo '-','_'. */
+    private static String normText(String s) {
+        if (s == null) return "";
+        String t = s.toLowerCase();
+        StringBuffer sb = new StringBuffer();
+        boolean sp = false;
+        for (int i = 0; i < t.length(); ++i) {
+            char c = t.charAt(i);
+            if (c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '-' || c == '_') {
+                sp = true;
+                continue;
+            }
+            if (sp && sb.length() > 0) sb.append(' ');
+            sp = false;
+            sb.append(c);
+        }
+        return sb.toString().trim();
     }
 
     private static void append(StringBuffer out, String value) {

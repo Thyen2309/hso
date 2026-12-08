@@ -15,6 +15,8 @@ public final class HsoCombat {
     public static boolean attackPlayers = true;
     private static long lastCastAt;
     private static long lastLog;
+    private static long lastChase;
+    private static final HsoAdapter ADAPTER = new HsoAdapter();
     private static int slot = -1;
     private static int tab;
 
@@ -37,26 +39,45 @@ public final class HsoCombat {
         if (me == null) {
             return;
         }
+        bj target;
         if (HsoDungeon.isInInstance()) {
-            cy.i = HsoDungeon.currentTarget(s);
-            if (cy.i == null) return;
-        } else if (!validTarget(cy.i, me)) {
-            bj target = findTarget(me, 280);
-            if (target == null) {
-                if (now - lastLog > 5000L) {
-                    lastLog = now;
-                    HsoLog.i("combat: khong co quai trong tam");
+            target = HsoDungeon.currentTarget(s);
+            if (target == null) return;
+        } else {
+            target = cy.i;
+            // Moi tick tu kiem tra lai muc tieu: game xoa cy.i khi mo Hanh trang/menu,
+            // nen phai tim lai de "Tan cong dac biet" van danh.
+            if (!validTarget(target, me)) {
+                target = findTarget(me, 320);
+                if (target == null) {
+                    if (now - lastLog > 5000L) {
+                        lastLog = now;
+                        HsoLog.i("combat: khong co quai trong tam");
+                    }
+                    return;
                 }
-                return;
             }
-            cy.i = target;
+        }
+        cy.i = target; // giu muc tieu (ca khi man hinh mo)
+        // Man hinh mo (vd Hanh trang) -> game khong tu chay toi quai; mod tu chay toi muc tieu
+        // de "Tan cong dac biet" van danh, tranh dung yen bi danh.
+        try {
+            if (target != null && er.b != null && er.b != er.e && me.dl == null) {
+                int d = HsoAdapter.dist(me.bg, me.bh, target.bg, target.bh);
+                if (d > 80 && now - lastChase > 800L) {
+                    lastChase = now;
+                    ADAPTER.moveTo(target.bg, target.bh);
+                }
+            }
+        } catch (Throwable t) {
+            // ignore
         }
         if (now - lastCastAt < 250L) {
             return;
         }
         lastCastAt = now;
         if (specialOn || HsoDungeon.isInInstance()) {
-            specialCast(me, now);
+            specialCast(me, target, now);
         } else {
             castNext(me, now);
         }
@@ -154,7 +175,7 @@ public final class HsoCombat {
      * Gui truc tiep packet skill toi server. Khong goi me.a(slot, true), vi
      * ham do khoi tao chuoi animation/di chuyen cua player.
      */
-    private static void specialCast(cm me, long now) {
+    private static void specialCast(cm me, bj target, long now) {
         for (int tries = 0; tries < 30; ++tries) {
             ++slot;
             if (slot >= 6) {
@@ -177,7 +198,7 @@ public final class HsoCombat {
                 cm.d = tab;
                 try {
                     // Dung API game giong mod mau: tu kiem tra skill, dich, tam va cooldown.
-                t targets = me.a(f.a, cy.i);
+                t targets = me.a(f.a, target);
                 if (targets == null || targets.a() <= 0) continue;
                 gr.a().a(targets, (byte)f.a);
                 } finally {
@@ -186,7 +207,8 @@ public final class HsoCombat {
                 if (now - lastLog > 2000L) {
                     lastLog = now;
                     HsoLog.i("combat special: slot=" + slot + " tab=" + tab + " target="
-                            + (cy.i == null ? "-" : ("" + cy.i.cP)));
+                            + (target == null ? "-" : ("" + target.cP))
+                            + " screen=" + (er.b == null ? "-" : er.b.getClass().getName()));
                 }
             } catch (Throwable t) {
                 HsoLog.e("combat special cast: " + t);

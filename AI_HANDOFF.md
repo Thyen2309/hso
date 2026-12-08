@@ -64,6 +64,53 @@ Build sẽ: compile stub → compile `src\mod\*.java` → compile injector → c
 
 ## 3. Lịch sử những gì đã làm (theo thứ tự)
 
+### Cập nhật 2026-12-09 — Fix gốc: mở Hành trang/shop là mod ngừng đánh
+- **Nguyên nhân thật (2 lớp)**:
+  1. `HsoReconnect.isAliveScreen()` chỉ coi game (`er.b == er.e`), intro, chọn nhân vật, danh sách nhân vật
+     là "đang chơi". Mở **bất kỳ màn hình phụ nào** (Hành trang thật, Giao dịch, Shop…) → `alive = false`
+     → `HsoReconnect.tick` dòng `if (everOnline && !alive) return true;` → `HsoAutoFarm.tick` return sớm
+     → **toàn bộ mod dừng** (không combat, không dump, không farm).
+  2. Nhánh `alive` còn `return !inGame;` → cũng pause ở mọi màn phụ; đã đổi thành chỉ pause ở intro.
+- **Fix**:
+  - `isAliveScreen()`: thêm `if (cy.g != null && er.u != null && er.u.m > 0) return true;` — có nhân vật + map
+    = đang trong game (kể cả màn phụ) → mod tiếp tục chạy.
+  - `alive` nhánh: `return (er.h != null && er.b == er.h);` (chỉ intro mới tạm dừng).
+- **Đã xác minh live** (mở `er.F` = màn Giao dịch để test): `combat special ... target=9 screen=cu`,
+  `observe WAIT` chạy, `pos` đổi (nhân vật chạy) → mod vẫn đánh + chạy khi có màn hình phụ mở.
+  Lưu ý: `cu`/`er.F` là màn **Giao dịch** (không phải Hành trang); Hành trang thật do người chơi mở
+  cũng đi qua cùng nhánh `isAliveScreen` nên được fix chung.
+- Kèm theo (đã có): `HsoCombat` tự tìm lại mục tiêu mỗi tick + truyền thẳng mục tiêu; khi có màn hình mở
+  mà mục tiêu xa thì tự chạy tới (chase). NV ngày đi thẳng map (không tìm map) nhờ tên map + tên quái.
+
+### Cập nhật 2026-12-09 — Auto Phó Bản: về Khu Tây, giữ cục đá, quay lại farm; fix Tấn công đặc biệt
+- **Về Khu Tây (map 34)**: khi bật Phó Bản mà không ở map cổng, `HsoDungeon` đặt `HsoAutoFarm.goMapTarget=34`
+  và trả `false` để `HsoAutoFarm` tự đi; tới 34 thì hủy route và vào cổng.
+- **Quái phó bản là class `bt`** (không phải `bi`): `nearestInstanceTarget` giờ nhận mọi `bj` với `cQ==1`
+  (bỏ lọc `instanceof bi`) — trước đây lọc `bi` nên **không đánh quái** trong phó bản.
+- **Giữ cục đá**: nhắm quái **gần "Thiên thạch" nhất** trong `GUARD_R=560`; điểm đến bị **kẹp trong
+  `STAY_MAX=400`** quanh cục đá (đuổi quái nhưng không đi quá xa); rảnh thì về sát `STAY_MIN=100`.
+- **Xong → về farm**: nhớ `spot` farm lúc bật (`captureFarm`); khi rời map 48 (`finishRun`) khôi phục spot,
+  xóa goMapHold, tắt Phó Bản (1 lần) để Goback farm tiếp.
+- **Chống spam ngọc**: đứng ở cổng 12s không vào được (vd thiếu ngọc) thì tự tắt, không gửi lại liên tục.
+- **Tấn công đặc biệt khi mở Hành trang**: `HsoCombat.tick` mỗi tick **tự tìm lại mục tiêu** (game xóa `cy.i`
+  khi mở màn hình) và `specialCast` nhận **mục tiêu truyền thẳng** (không dựa `cy.i`); log thêm `screen=<class er.b>`.
+- **Chưa verify live end-to-end** phần đánh quái trong phó bản (lượt free đã dùng, lần 2 tốn 5 ngọc; cần user test).
+  Lưu ý: `entryForMap` map 34 gửi packet -37 → dialog; nếu dialog là "cần 5 ngọc" thì cần mode Ngọc/Free+Ngọc.
+
+### Cập nhật 2026-12-09 — Quest bang tra tên quái → map (hết roaming)
+- Nhúng bảng **tên quái → map id** (`MONSTER_KEY`/`MONSTER_MAP`) vào `HsoQuest`, sinh từ
+  `Danh_Sach_Quai_Level_Map.xlsx` (103 quái). Khoá đã **bỏ dấu** và viết dạng `\u`-escape để source
+  ASCII-safe (compile `-source 1.4` mặc định không lỗi encoding). Bảng tra người đọc: `plans/quai-theo-map.md`.
+- `targetMap(quest)` giờ: (1) khớp **tên map** trong text như cũ; (2) nếu không có, gọi `mapForMonster()`
+  — chuẩn hoá text (chữ thường, gộp khoảng trắng) rồi khớp **tên quái** dài nhất, ra map id. Nhờ đó quest
+  bang (text chỉ ghi tên quái, vd "Quỷ mọc cánh") biết map ngay, **không cần roam 60+ map**.
+- `mapForMonster` log `Auto NV: ten quai -> map <id> (<tên>)` một lần (`lastMonsterMap`).
+- **Đã xác minh live**: quest 1000 → `targetMap=45` (Cổng vào Hệ giới) từ "Quỷ mọc cánh", `BFS route map=45`,
+  không còn `do map san`.
+- Lưu ý độ tin cậy: tên map trong xlsx lệch nhẹ so với `fr.hK` (vd "Cổng vào ma giới"/"Cổng vào Hệ giới",
+  "Núi sâu vùng"/"Nơi Cầu Vồng", "Bến đỗ"/"Đền Cổ"…) — đã quy đổi tay sang id; nếu gặp quái map lạ thì bổ
+  sung vào bảng.
+
 ### Cập nhật 2026-12-08 — Auto NV bang (NPC Benjamin) chạy được trên acc có bang
 - **Chọn đúng nhân vật**: `HsoReconnect.preferCharName` + marker `%TEMP%\hso_char.txt` (nội dung = tên);
   `autoSelectIsland` dò `di.f` (danh sách `ce`, tên ở `ce.cX`) chọn nhân vật khớp tên (vd "bongtoi").

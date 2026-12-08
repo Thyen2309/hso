@@ -303,6 +303,22 @@ public final class HsoAutoFarm {
                         } catch (Throwable t) {
                             // ignore
                         }
+                    } else if (nm.equals("hso_goback.txt")) {
+                        setManual(true);
+                        HsoLog.i("TEST: marker hso_goback.txt -> bat Goback (tu luu diem farm)");
+                        try {
+                            files[i].delete();
+                        } catch (Throwable t) {
+                            // ignore
+                        }
+                    } else if (nm.equals("hso_phoban.txt")) {
+                        HsoDungeon.setMode(HsoDungeon.FREE);
+                        HsoLog.i("TEST: marker hso_phoban.txt -> bat Auto Pho Ban (Free)");
+                        try {
+                            files[i].delete();
+                        } catch (Throwable t) {
+                            // ignore
+                        }
                     } else if (nm.equals("hso_openbag.txt") && s.mapId > 0) {
                         try {
                             er.F = new cu();

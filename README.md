@@ -30,9 +30,9 @@ File này đã chứa đầy đủ mod + tài nguyên game. Không cần copy th
   (Tắt / Xanh / Vàng / Tím / Cam). Chỉ ăn trang bị `+5` trở xuống, bỏ qua mề đay/đồ khoá.
 - **Auto nhiệm vụ bang**: công tắc riêng, route về Khu phía Tây (map 34) tìm Benjamin rồi chỉ xử lý
   quest **tên "bang hội"** (không lẫn quest main khác của Benjamin). Kill objective dùng template +
-  tên quái để tìm map săn (text quest chỉ ghi tên quái — tra bảng `plans/quai-theo-map.md`), học
-  `template → map` để lần sau đi thẳng. **Đã xác minh**: nhận quest 1000, route tới map 45
-  "Cổng vào Hệ giới" farm "Quỷ mọc cánh" (cần túi ≥2 ô khi trả thưởng).
+  **tra tên quái → map** (bảng nhúng từ `Danh_Sach_Quai_Level_Map.xlsx`, xem `plans/quai-theo-map.md`)
+  nên quest bang biết map ngay, **không phải roaming dò**. Học thêm `template → map` để lần sau đi thẳng.
+  **Đã xác minh**: quest 1000 → `targetMap=45` (Cổng vào Hệ giới) từ "Quỷ mọc cánh". (Túi ≥2 ô khi trả thưởng.)
 - **Auto nhiệm vụ thường**: công tắc riêng cho nhiệm vụ hàng ngày — NPC **"Zulu" (ID -8) ở map 35
   "Khu phía Đông"**. Tự nhận/làm/trả các nhiệm vụ hàng ngày (1200/1201/1202), nhận diện theo tên
   chứa "hàng ngày", hoàn toàn tách khỏi nhiệm vụ bang (bật cái này tự tắt cái kia). Quest săn quái
@@ -109,6 +109,14 @@ Khôi phục: copy `backup/snapshot_.../mod/*.java` đè `src/mod/` rồi build 
 ## Tiến trình phát triển (nhật ký)
 
 Cập nhật gần nhất: **2026-12-08**.
+
+### Quest bang tra tên quái → map (bỏ roaming) (2026-12-09)
+- Nhúng **bảng tên quái → map id** vào `HsoQuest` (`MONSTER_KEY`/`MONSTER_MAP`, khoá đã bỏ dấu bằng
+  `\u`-escape, ASCII-safe) từ `Danh_Sach_Quai_Level_Map.xlsx` (103 quái; bảng tra ở `plans/quai-theo-map.md`).
+- `targetMap(quest)`: ưu tiên **tên map** trong text; nếu không có thì tra **tên quái** (`mapForMonster`,
+  chuẩn hoá chữ thường/gộp khoảng trắng) → ra map id. Nhờ vậy quest bang (text chỉ ghi tên quái) route
+  thẳng. Log `Auto NV: ten quai -> map <id>` (chỉ 1 lần).
+- **Đã xác minh**: quest 1000 → `targetMap=45`, `BFS route map=45`, không còn `do map san`/roaming.
 
 ### Auto nhiệm vụ bang chạy được trên acc có bang (2026-12-08)
 - Chọn đúng nhân vật khi auto-login (`hso_char.txt` / `preferCharName`, ưu tiên tên "bongtoi").

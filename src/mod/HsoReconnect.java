@@ -109,8 +109,15 @@ public final class HsoReconnect {
             }
             selectAt = 0L;
             autoAdvance(now);
-            // Man hinh gioi thieu: tam dung mod.
-            return !inGame;
+            // Chi tam dung mod o MAN HINH GIOI THIEU (dk = er.h). Cac man hinh trong
+            // game (Hanh trang, cua hang, menu...) van de mod tick de con tan cong/skill.
+            boolean intro = false;
+            try {
+                intro = er.h != null && er.b == er.h;
+            } catch (Throwable t) {
+                // ignore
+            }
+            return intro;
         }
 
         // Vua mat ket noi.
@@ -278,6 +285,11 @@ public final class HsoReconnect {
     private static boolean isAliveScreen() {
         try {
             if (er.b == er.e) {
+                return true;
+            }
+            // Dang trong game nhung mo MAN HINH PHU (Hanh trang, cua hang, menu...):
+            // nhan vat + map van ton tai -> van coi la "dang choi" de mod tiep tuc chay.
+            if (cy.g != null && er.u != null && er.u.m > 0) {
                 return true;
             }
             if (er.h != null && er.b == er.h) {

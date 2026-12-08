@@ -9,6 +9,16 @@ public final class HsoDungeon {
     public static final int GEMS = 2;
     public static final int FREE_OR_GEMS = 3;
     private static final int INSTANCE_MAP = 48;
+    /** Map cổng vào phó bản ưu tiên (Khu phía Tây). */
+    private static final int ENTRY_MAP_ID = 34;
+    /** Bán kính quanh cục đá: chỉ đánh quái trong bán kính này (không đuổi xa). */
+    private static final int GUARD_R = 560;
+    /** Nếu người chơi xa cục đá quá mức này -> quay lại sát cục đá. */
+    private static final int STAY_MAX = 400;
+    /** Khi rảnh, đứng trong bán kính này quanh cục đá. */
+    private static final int STAY_MIN = 100;
+    /** Khoảng cách tối đa tới mục tiêu trước khi chạy tới. */
+    private static final int ATTACK_DIST = 120;
     private static final long ACTION_DELAY = 1300L;
     private static final long MOVE_RETRY = 1800L;
     private static final HsoAdapter ADAPTER = new HsoAdapter();
@@ -21,6 +31,12 @@ public final class HsoDungeon {
     private static long lastNotice;
     private static String lastDialog;
     private static int lastTarget = -1;
+    private static long lastDump;
+    private static long entryStart;
+    // Diem farm de quay ve sau khi xong pho ban.
+    private static boolean captured;
+    private static HsoSpot savedSpot;
+    private static int savedFarmMap = -1;
 
     private HsoDungeon() { }
 
@@ -56,11 +72,29 @@ public final class HsoDungeon {
         lastAction = lastMove = 0L;
         lastDialog = null;
         lastTarget = -1;
+        lastDump = 0L;
+        entryStart = 0L;
+        captured = false;
+        savedSpot = null;
+        savedFarmMap = -1;
     }
 
     /** Called from the main mod tick. Return true only while directly controlling movement/dialog. */
     public static boolean tick(HsoState s, long now) {
         if (!isActive() || s == null || s.loading) return false;
+        // Vua ra khoi pho ban (xong hoac chet) -> nho farm va tra quyen cho goback.
+        if (lastMap != s.mapId) {
+            int prev = lastMap;
+            lastMap = s.mapId;
+            lastDialog = null;
+            lastTarget = -1;
+            if (s.mapId != INSTANCE_MAP) anchorX = anchorY = -1;
+            HsoLog.i("PHO BAN: map=" + s.mapId + " (" + HsoMapGraph.name(s.mapId) + ")");
+            if (prev == INSTANCE_MAP && s.mapId != INSTANCE_MAP) {
+                finishRun(s);
+                return false;
+            }
+        }
         if (s.isDead) {
             if (lastNotice == 0L || now - lastNotice > 8000L) {
                 lastNotice = now;
@@ -68,47 +102,26 @@ public final class HsoDungeon {
             }
             return false;
         }
-        if (lastMap != s.mapId) {
-            lastMap = s.mapId;
-            lastDialog = null;
-            lastTarget = -1;
-            if (s.mapId != INSTANCE_MAP) anchorX = anchorY = -1;
-            HsoLog.i("PHO BAN: map=" + s.mapId + " (" + HsoMapGraph.name(s.mapId) + ")");
-        }
+        if (!captured) captureFarm(s);
         if (s.mapId == INSTANCE_MAP) {
-            if (anchorX < 0 || anchorY < 0) findAnchor();
-            bj target = nearestInstanceTarget(s);
-            if (target != null) {
-                lastTarget = target.cP;
-                int d = HsoAdapter.dist(s.x, s.y, target.bg, target.bh);
-                if (d > 150 && now - lastMove >= MOVE_RETRY) {
-                    lastMove = now;
-                    if (!ADAPTER.moveTo(target.bg, target.bh)) {
-                        HsoLog.i("PHO BAN: chua tim duoc duong den muc tieu id=" + target.cP);
-                    }
-                }
-                HsoCombat.tick(s, now);
-                return true;
-            }
-            if (now - lastNotice > 8000L) {
-                lastNotice = now;
-                HsoLog.i("PHO BAN: chua co quai hop le quanh moc thien thach");
-            }
-            return true;
+            return tickInstance(s, now);
         }
-
         if (handleEntryDialog(now)) return true;
         Entry entry = entryForMap(s.mapId);
         if (entry == null) {
-            if (now - lastNotice > 10000L) {
-                lastNotice = now;
-                HsoLog.i("PHO BAN: chua ho tro diem vao map=" + s.mapId + "; dung cho, khong tu dung bua ve lang");
+            // Chua o map cong -> ve Khu phia Tay (map 34) de vao pho ban.
+            if (HsoAutoFarm.goMapTarget != ENTRY_MAP_ID) {
+                HsoAutoFarm.cancelQuestRoute();
+                HsoAutoFarm.goMapTarget = ENTRY_MAP_ID;
+                HsoAutoFarm.goMapHold = false;
+                HsoLog.i("PHO BAN: ve Khu Tay (map " + ENTRY_MAP_ID + ") de vao pho ban");
             }
-            // Keep the other route systems from moving/clicking while the user
-            // decides whether to change to a supported entrance map.
-            return true;
+            return false; // de HsoAutoFarm tick di chuyen toi map 34
         }
-        by commander = findCommander();
+        // Da o map cong: huy route, tu dieu khien NPC/cua vao.
+        HsoAutoFarm.goMapTarget = -1;
+        HsoAutoFarm.goMapHold = false;
+        by commander = null; // Dung goi tin cua vao tai toa do (da xac minh); khong mo menu NPC.
         if (commander != null) {
             int distance = HsoAdapter.dist(s.x, s.y, commander.bg, commander.bh);
             if (distance > 90) {
@@ -128,11 +141,19 @@ public final class HsoDungeon {
 
         int distance = HsoAdapter.dist(s.x, s.y, entry.x, entry.y);
         if (distance > entry.radius) {
+            entryStart = 0L;
             if (now - lastMove >= MOVE_RETRY) {
                 lastMove = now;
                 ADAPTER.moveTo(entry.x, entry.y);
             }
             return true;
+        }
+        if (entryStart == 0L) {
+            entryStart = now;
+        } else if (now - entryStart > 12000L) {
+            HsoLog.i("PHO BAN: o cua vao 12s chua vao duoc (co the thieu ngoc) -> dung");
+            setMode(OFF);
+            return false;
         }
         // Use the HSO client's own menu-action packet only at the known entry coordinates.
         if (entry.packetEntry && now - lastAction >= ACTION_DELAY && er.t != null && !er.t.a
@@ -148,6 +169,100 @@ public final class HsoDungeon {
             }
         }
         return true;
+    }
+
+    /** Trong pho ban: giu gan cuc da, chi danh quai trong ban kinh bao ve (khong duoi xa). */
+    private static boolean tickInstance(HsoState s, long now) {
+        if (anchorX < 0 || anchorY < 0) findAnchor();
+        int ax = anchorX < 0 ? s.x : anchorX;
+        int ay = anchorY < 0 ? s.y : anchorY;
+        int dSelf = HsoAdapter.dist(s.x, s.y, ax, ay);
+        bj target = nearestInstanceTarget(s);
+        if (target != null) {
+            lastTarget = target.cP;
+            int d = HsoAdapter.dist(s.x, s.y, target.bg, target.bh);
+            if (d > ATTACK_DIST && now - lastMove >= MOVE_RETRY) {
+                lastMove = now;
+                // Diem den = vi tri quai, nhung KEP trong ban kinh STAY_MAX quanh cuc da
+                // (duoi quai nhung khong bo cuc da di qua xa).
+                int destX = target.bg;
+                int destY = target.bh;
+                int dA = HsoAdapter.dist(ax, ay, destX, destY);
+                if (dA > STAY_MAX) {
+                    destX = ax + (destX - ax) * STAY_MAX / dA;
+                    destY = ay + (destY - ay) * STAY_MAX / dA;
+                }
+                ADAPTER.moveTo(destX, destY);
+            }
+            HsoCombat.tick(s, now);
+            return true;
+        }
+        // Khong co quai gan -> ve sat cuc da cho.
+        if (dSelf > STAY_MIN && now - lastMove >= MOVE_RETRY) {
+            lastMove = now;
+            ADAPTER.moveTo(ax, ay);
+        }
+        if (now - lastNotice > 8000L) {
+            lastNotice = now;
+            HsoLog.i("PHO BAN: giu cuc da, cho quai toi");
+        }
+        if (now - lastDump > 5000L) {
+            lastDump = now;
+            dumpAround(s, ax, ay);
+        }
+        return true;
+    }
+
+    /** Dump cac object quanh cuc da de chan doan vi sao loc quai. */
+    private static void dumpAround(HsoState s, int ax, int ay) {
+        try {
+            t all = cy.k;
+            StringBuffer sb = new StringBuffer();
+            sb.append("PHO BAN dump: me=(").append(s.x).append(',').append(s.y)
+              .append(") anchor=(").append(ax).append(',').append(ay).append(')');
+            for (int i = 0; all != null && i < all.a() && i < 16; ++i) {
+                Object o = all.a(i);
+                if (!(o instanceof bj)) continue;
+                bj b = (bj)o;
+                sb.append(" [").append(b.getClass().getName()).append(" cP=").append(b.cP)
+                  .append(" cQ=").append(b.cQ).append(" db=").append(b.db).append(" hp=").append(b.bD)
+                  .append(" dA=").append(HsoAdapter.dist(ax, ay, b.bg, b.bh))
+                  .append(" dMe=").append(HsoAdapter.dist(s.x, s.y, b.bg, b.bh))
+                  .append(" \"").append(b.cX).append("\"]");
+            }
+            HsoLog.i(sb.toString());
+        } catch (Throwable t) {
+            HsoLog.e("PHO BAN dump: " + t);
+        }
+    }
+
+    /** Nho diem farm hien tai de quay ve sau khi xong pho ban. */
+    private static void captureFarm(HsoState s) {
+        captured = true;
+        HsoSpot sp = HsoAutoFarm.spot;
+        if (sp != null) {
+            savedSpot = new HsoSpot(sp.mapId, sp.x, sp.y, sp.channel);
+            savedFarmMap = sp.mapId;
+        } else {
+            savedSpot = null;
+            savedFarmMap = s.mapId;
+        }
+        HsoLog.i("PHO BAN: nho farm map=" + savedFarmMap
+                + " (" + HsoMapGraph.name(savedFarmMap) + ")");
+    }
+
+    /** Xong pho ban: khoi phuc diem farm, tra quyen cho goback, tat che do (1 lan). */
+    private static void finishRun(HsoState s) {
+        HsoAutoFarm.goMapTarget = -1;
+        HsoAutoFarm.goMapHold = false;
+        if (savedSpot != null) {
+            HsoAutoFarm.spot = new HsoSpot(savedSpot.mapId, savedSpot.x, savedSpot.y, savedSpot.channel);
+            HsoLog.i("PHO BAN: xong -> ve farm map=" + savedSpot.mapId
+                    + " (" + HsoMapGraph.name(savedSpot.mapId) + ")");
+        } else {
+            HsoLog.i("PHO BAN: xong (khong co diem farm)");
+        }
+        setMode(OFF);
     }
 
     private static by findCommander() {
@@ -297,17 +412,20 @@ public final class HsoDungeon {
                 }
             }
         }
-        int referenceX = anchorX < 0 ? s.x : anchorX;
-        int referenceY = anchorY < 0 ? s.y : anchorY;
+        int ax = anchorX < 0 ? s.x : anchorX;
+        int ay = anchorY < 0 ? s.y : anchorY;
         bj best = null;
         int bestD = Integer.MAX_VALUE;
         for (int i = 0; i < all.a(); ++i) {
             Object o = all.a(i);
-            if (!(o instanceof bi)) continue;
+            if (!(o instanceof bj)) continue;   // quai pho ban la 'bt', khong phai 'bi'
             bj b = (bj)o;
             if (b.dg || b.cQ != 1 || b.db == 4 || b.bD <= 0) continue;
-            int d = HsoAdapter.dist(referenceX, referenceY, b.bg, b.bh);
-            if (d < bestD) { bestD = d; best = b; }
+            int dA = HsoAdapter.dist(ax, ay, b.bg, b.bh);
+            // Chi quai trong ban kinh quanh cuc da (dang de doa no).
+            if (dA > GUARD_R) continue;
+            // Uu tien con GAN CUC DA nhat (de doa nhat).
+            if (dA < bestD) { bestD = dA; best = b; }
         }
         return best;
     }
