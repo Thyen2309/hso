@@ -718,7 +718,7 @@ public final class HsoQuest {
             if (trackedQuestKey != null && now >= acceptDeadline) {
                 if (phase != PHASE_ACCEPT) {
                     phase = PHASE_ACCEPT;
-                    HsoLog.i("Auto NV state -> ACCEPT (no active guild quest)");
+                    HsoLog.i("Auto NV state -> ACCEPT (no active guild quest)" + wallet());
                 }
                 if (acceptDeadline != 0L && now > acceptDeadline) {
                     acceptDeadline = 0L;
@@ -747,10 +747,20 @@ public final class HsoQuest {
         int next = complete ? PHASE_RETURN : PHASE_WORK;
         if (phase != next) {
             phase = next;
-            HsoLog.i("Auto NV state -> " + phaseName(phase) + " | " + progressSummary(quest));
+            HsoLog.i("Auto NV state -> " + phaseName(phase) + " | " + progressSummary(quest) + wallet());
         } else if (now - lastProgressLog > 10000L) {
             lastProgressLog = now;
             HsoLog.i("Auto NV progress: " + progressSummary(quest));
+        }
+    }
+
+    /** Vi nguoi choi (gold + ngoc) de theo doi thuong quest. */
+    private static String wallet() {
+        try {
+            long gold = cy.g == null ? -1L : cy.g.bR;
+            return " [gold=" + gold + " ngoc=" + er.S + "]";
+        } catch (Throwable t) {
+            return "";
         }
     }
 
@@ -1372,8 +1382,14 @@ public final class HsoQuest {
             Object o = bl.i.a(i);
             if (!(o instanceof bl) || ((bl)o).p != npc) continue;
             if (!daily() && !isGuildQuestName(((bl)o).u)) continue;
-            // Uu tien nhiem vu san quai (m==1) vi mod dinh tuyen map san tot hon thu thap.
-            if (((bl)o).m == 1) return (bl)o;
+            if (daily()) {
+                // NV thuong: uu tien san quai (m==1) vi mod dinh tuyen map san tot hon thu thap.
+                if (((bl)o).m == 1) return (bl)o;
+            } else {
+                // NV bang: uu tien THU THAP "tim nguyen lieu" (m==0) — chi loai nay moi
+                // cong ngoc vao quy bang. San quai (m==1) chi de fallback.
+                if (((bl)o).m == 0) return (bl)o;
+            }
             if (first == null) first = (bl)o;
         }
         return first;

@@ -23,6 +23,7 @@ public final class HsoAutoFarm {
     static boolean goMapHold;
     static HsoSpot spot;
     private static boolean spotManual;
+    private static boolean spotLoaded;
     private static boolean started;
     private static boolean wasLoading;
     private static boolean selfTested;
@@ -173,6 +174,71 @@ public final class HsoAutoFarm {
     }
 
     /** Nut "Luu diem: Bat/Tat": bat = luu map + vi tri + KHU + bat quay ve; tat = bo diem. */
+    /** Luu diem farm (map,x,y,khu) de vao lai game van ve dung khu. */
+    private static void saveSpot() {
+        try {
+            javax.microedition.rms.RecordStore rs =
+                    javax.microedition.rms.RecordStore.openRecordStore("hso_spot", true);
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            java.io.DataOutputStream out = new java.io.DataOutputStream(bos);
+            if (spot != null) {
+                out.writeByte(1);
+                out.writeInt(spot.mapId);
+                out.writeInt(spot.x);
+                out.writeInt(spot.y);
+                out.writeInt(spot.channel);
+                out.writeByte(spotEnabled ? 1 : 0);
+            } else {
+                out.writeByte(0);
+            }
+            out.close();
+            byte[] b = bos.toByteArray();
+            if (rs.getNumRecords() == 0) {
+                rs.addRecord(b, 0, b.length);
+            } else {
+                rs.setRecord(1, b, 0, b.length);
+            }
+            rs.closeRecordStore();
+        } catch (Throwable t) {
+            HsoLog.e("spot save: " + t);
+        }
+    }
+
+    /** Nap diem farm da luu khi moi vao game. */
+    private static void loadSpot() {
+        if (spotLoaded) {
+            return;
+        }
+        spotLoaded = true;
+        try {
+            javax.microedition.rms.RecordStore rs =
+                    javax.microedition.rms.RecordStore.openRecordStore("hso_spot", true);
+            if (rs.getNumRecords() > 0) {
+                byte[] b = rs.getRecord(1);
+                java.io.DataInputStream in = new java.io.DataInputStream(
+                        new java.io.ByteArrayInputStream(b));
+                int has = in.readUnsignedByte();
+                if (has == 1) {
+                    int mapId = in.readInt();
+                    int x = in.readInt();
+                    int y = in.readInt();
+                    int ch = in.readInt();
+                    int en = in.readUnsignedByte();
+                    spot = new HsoSpot(mapId, x, y, ch);
+                    spotEnabled = en == 1;
+                    spotManual = spotEnabled;
+                    HsoLog.i("LUU DIEM: nap map=" + mapId + " (" + HsoMapGraph.name(mapId)
+                            + ") pos=(" + x + "," + y + ") khu=" + ch + (spotEnabled ? " [khoa]" : ""));
+                }
+                in.close();
+            }
+            rs.closeRecordStore();
+        } catch (Throwable t) {
+            HsoLog.i("spot load: " + t);
+        }
+    }
+
+    /** Lai/cap nhat diem farm (map,x,y,khu) de vao lai game van ve dung khu. */
     public static void toggleSpot() {
         if (spotEnabled) {
             spotEnabled = false;
@@ -183,6 +249,7 @@ public final class HsoAutoFarm {
             ADAPTER.stopMoving();
             HsoLog.i("LUU DIEM: TAT (bo diem da luu)");
             ADAPTER.say("Luu diem: Tat");
+            saveSpot();
             return;
         }
         HsoState hsoState = ADAPTER.readState();
@@ -194,6 +261,7 @@ public final class HsoAutoFarm {
         spot = new HsoSpot(hsoState.mapId, hsoState.x, hsoState.y, hsoState.channel);
         spotManual = true;
         spotEnabled = true;
+        saveSpot();
         goMapTarget = -1;
         questRouteTarget = -1;
         goMapHold = false;
@@ -386,6 +454,7 @@ public final class HsoAutoFarm {
             HsoSkillSlots.ensure();
             HsoState hsoState = ADAPTER.readState();
             applyTestMarkers(hsoState);
+            loadSpot();
             if (!selfTested) {
                 selfTested = true;
                 try {
@@ -445,6 +514,7 @@ public final class HsoAutoFarm {
             if (bl2 && !hsoState.isDead && spot == null) {
                 spot = new HsoSpot(hsoState.mapId, hsoState.x, hsoState.y, hsoState.channel);
                 spotManual = false;
+                saveSpot();
                 HsoLog.i("GOBACK: tu luu diem hien tai map=" + hsoState.mapId + " (" + HsoMapGraph.name(hsoState.mapId)
                         + ") pos=(" + hsoState.x + "," + hsoState.y + ") khu=" + hsoState.channel);
             }
@@ -480,6 +550,7 @@ public final class HsoAutoFarm {
                 if (hsoState.channel != zoneSwitchFrom) {
                     zoneSwitching = false;
                     HsoAutoFarm.spot.channel = hsoState.channel;
+                    HsoAutoFarm.saveSpot();
                     HsoLog.i("da doi khu xong (khu hien tai " + hsoState.channel + "), di ve diem farm");
                 } else if (l2 - zoneSwitchAt > 8000L) {
                     zoneSwitching = false;
@@ -512,7 +583,7 @@ public final class HsoAutoFarm {
                 lastAction = n2;
                 lastLog = l2;
             } else if (l2 - lastLog >= 3000L) {
-                HsoLog.i("observe " + HsoBrain.name(n2) + " | " + hsoState + " spot=" + (spot == null ? "-" : HsoAutoFarm.spot.mapId + "(" + HsoAutoFarm.spot.x + "," + HsoAutoFarm.spot.y + ")") + (gobackActive ? " goback" : ""));
+                HsoLog.i("observe " + HsoBrain.name(n2) + " | " + hsoState + " spot=" + (spot == null ? "-" : HsoAutoFarm.spot.mapId + "(" + HsoAutoFarm.spot.x + "," + HsoAutoFarm.spot.y + ")khu=" + HsoAutoFarm.spot.channel) + " curKhu=" + hsoState.channel + (gobackActive ? " goback" : ""));
                 lastLog = l2;
             }
             if (!started || spot == null) {

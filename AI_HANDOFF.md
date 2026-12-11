@@ -64,6 +64,16 @@ Build sẽ: compile stub → compile `src\mod\*.java` → compile injector → c
 
 ## 3. Lịch sử những gì đã làm (theo thứ tự)
 
+### Cập nhật 2026-12-11 — Lưu điểm farm (map+x+y+khu) để vào lại game về đúng khu
+- **Nguyên nhân**: `spot` (điểm farm gồm map+x+y+**khu**) chỉ nằm trong RAM, không lưu RMS. Vào lại game
+  → `spot=null` → mod tự lưu điểm tại chỗ spawn → farm tại chỗ, **không về khu**.
+- **Fix**: thêm `saveSpot()`/`loadSpot()` lưu RMS `hso_spot` (map,x,y,khu + cờ `spotEnabled`). Lưu khi
+  bấm `Luu diem`, khi tự lưu điểm, và khi đổi khu xong; nạp khi vào game. Vào lại → nạp spot → goback
+  về đúng map/vị trí + `needZone` chuyển về đúng khu.
+- Log: `LUU DIEM: nap map=... khu=...`; `observe ... spot=...khu=X curKhu=Y`.
+- Thêm log ví `[gold=... ngoc=...]` ở mỗi lần đổi trạng thái quest (để soi thưởng; lưu ý "ngọc bang"
+  nằm ở **quỹ bang**, không phải ngọc cá nhân `er.S`).
+
 ### Cập nhật 2026-12-09 — Fix gốc: mở Hành trang/shop là mod ngừng đánh
 - **Nguyên nhân thật (2 lớp)**:
   1. `HsoReconnect.isAliveScreen()` chỉ coi game (`er.b == er.e`), intro, chọn nhân vật, danh sách nhân vật
