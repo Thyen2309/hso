@@ -425,3 +425,96 @@ map hiện tại + map đích.
   dùng các hằng `fr.*` của game.
 - `HsoMenu.add` được gọi từ cả `cy.q()` và `cy.i()`; chỉ `cy.q()` thực sự nhận item.
 - Đổi tab skill (`cm.d`) phải nhớ khôi phục lại như cũ (đã làm trong `HsoCombat.castNext`).
+
+## 9. Cap nhat 2026-12-17 - "Auto chiem mo"
+
+- Them che do **Auto chiem mo** (`HsoCombat.autoMine`): khi BAT -> **tat toan bo danh quai**
+  (ca `specialOn` DB lan `combatOn` Tu danh deu khong chay vi `HsoCombat.tick` return som).
+- Ben trong co 2 muc con (menu phu "Auto chiem mo", mo tu muc cung ten tren menu HSO):
+  - **Danh nguoi (khac co)** = `HsoCombat.attackPlayers`: CHI nham nguoi choi (cm/cQ==0),
+    bo qua mo; dieu kien: game cho phep (`cm.e`) HOAC hai ben dang co co (`cR >= 0`) va khac mau co.
+  - **Danh mo** = `HsoCombat.mineAttack`: nham doi tuong cQ==1 co ten chua "mo"/"mine"/"quang"
+    (lay ten `bi.aa` neu co, khong thi `bj.cX`). Neu chua thay mo va danh mo dang bat, log 5s/lan:
+    `combat mo: chua thay mo. "<ten>"(cP= y= dG= hp= cR= d=) ...` -> gui dong nay de biet ten mo that.
+- Menu: muc chinh id **89 "Auto chiem mo: ..."** mo menu phu (id 60 bat/tat autoMine,
+  62 bat/tat danh nguoi, 61 bat/tat danh mo, 63 quay lai). Muc PK cu (id 98) da gop vao day.
+- Marker test: `%TEMP%\hso_mo.txt` -> autoMine + danh mo; `%TEMP%\hso_pk.txt` -> autoMine + danh nguoi.
+- Sua `HsoAutoFarm`: goi `HsoCombat.tick` khi `specialOn || autoMine`.
+- Can test trong HERO: (1) bat Auto chiem mo -> quai khong bi danh nua;
+  (2) danh mo: dung canh mo, xem log ten mo; (3) danh nguoi: hai tai khoan khac co.
+## 10. Fix 2026-12-17 - PK "khac co" khong danh duoc (ROOT CAUSE)
+
+- Nguyen nhan: game dung **2 lenh khac nhau** khi danh:
+  - danh QUAI/MO (`bj.cQ != 0`): `gr.a().a(vec, skill)` -> cmd 9
+  - danh NGUOI choi (`bj.cQ == 0`): `gr.a().b(vec, skill)` -> cmd 6
+  Truoc day `HsoCombat.specialCast` luon gui cmd 9 -> voi dich la nguoi choi server **bo qua**.
+  (Tham chieu game: `fy.h()` - cQ==1 thi `gr.a().a(t2,skill)`, cQ==0 thi `gr.a().b(t2,skill)`.)
+- Da sua: trong `specialCast`, `target.cQ == 0` -> `gr.a().b(...)`, nguoc lai `gr.a().a(...)`.
+- Them `chaseAny`: Auto chiem mo tu di toi muc tieu khi con xa (>100px, bat ke man hinh)
+  de vao tam danh (truoc chi di khi co man hinh mo -> dung yen -> skill ngoai tam bi bo qua).
+- Log `combat special: ... target= cQ= ... PK` da them `cQ=` de biet dich la nguoi(0)/quai(1).
+## 11. Fix 2026-12-17 (2) - danh phai CO HIEU UNG + dung lenh cua game
+
+- Yeu cau nguoi dung: danh KHONG duoc bo hieu ung (co hieu ung moi biet dang ra chieu).
+- `specialCast` gio KHONG gui packet tho nua, ma dung chinh skill cua game:
+  `me.a(slot, true)` (sau khi dat `cm.d = tab`). Game se:
+  - ve/ra hieu ung chieu,
+  - tu gui dung lenh (nguoi cmd 6 / quai-mo cmd 9),
+  - tu kiem CD/MP/tam.
+  => DB, PK, danh mo deu co hieu ung va an toan hon (truong hop truoc gui cmd tho bi lech CD/nghi ngo).
+- Bo phan tu tao vector `cd` + `gr.a().a/b` (khong con dung).
+- Ghi chu: "lag thi ngung danh / bam danh khong -hp" co the do lech phia server; dung duong cua game
+  se dong bo CD tot hon. Neu van con, can log them.
+## 12. Fix 2026-12-17 (3) - bo di toi muc tieu khi danh nguoi/mo
+
+- Yeu cau nguoi dung: KHONG can di toi muc tieu, danh xa giong "Tan cong DB" voi quai.
+- Da bo `chaseAny` (va bo goi no trong nhanh PK / danh mo). Gio Auto chiem mo chi:
+  chon muc tieu trong tam (PK_RANGE=380, MINE_RANGE=400) -> `cy.i = target` -> dung skill;
+  KHONG di chuyen.
+## 13. 2026-12-17 (4) - Auto NV mac dinh TAT
+
+- `guildQuestOn` / `dailyQuestOn` da mac dinh `false` tu truoc, nhung marker test
+  `%TEMP%\hso_nvthuong.txt` / `hso_auto_nv.txt` tu bat len moi lan chay -> gay hieu nham "tu bat".
+- Da BO 2 marker NV (khong file nao tu bat Auto NV nua); marker `hso_resume.txt` cung khong bat NV nua.
+- Da xoa file marker cu trong %TEMP%.
+- Bat Auto NV gio chi bang menu (Auto nhiem vu bang / Auto nhiem vu thuong).
+## 14. 2026-12-17 (5) - Goback trong Auto chiem mo (giu mo / bao ve mo)
+
+- Them muc con "Giu mo (goback)" vao menu "Auto chiem mo" (id 64).
+- Bat -> `HsoAutoFarm.setMineGoback(true)`: gim map + khu + vi tri HIEN TAI vao `spot` (luu RMS),
+  bat co che goback nhu Goback thuong.
+- `HsoAutoFarm.mineGoback` duoc them vao:
+  - `boolean bl2 = manualOn || mineGoback;` (dieu khien started/luu diem/stop),
+  - dieu kien hoi sinh trong `handleDeath` (`!manualOn && !mineGoback && !guild...`).
+  => chet -> hoi sinh ve lang -> tu di ve dung map/khu/vi tri da gim; o lai do (om mo).
+- Tat: bam lai "Giu mo" => bo gim (neu Goback thuong dang tat thi xoa spot); hoac tat Auto chiem mo
+  (id 60) cung tu tat Giu mo.
+- Luu y: dung chung `spot` voi Goback/Luu diem; khong bat dong thoi 2 che do cho cung cho.
+## 15. 2026-12-17 (6) - Tu dong do duong + quay lai diem sau khi chet (theo plan Claude)
+
+Nguon plan: plans/map-graph-auto-explore.md (Claude web, cung thread HSO map routing).
+Da reconcile: Inject.java tu them class moi; started=false tai dong 94/108/551/788; HsoQuest.phase.
+
+- HsoMapGraph: them COMPLETE[92] (set trong harvest/load), isComplete(int),
+  proven(a,b) = BAD==0 && (BOAT || REAL) [dung ca canh thu hoach 1 phan],
+  pickFrontier(from,dst,tried) (BFS tren canh THAT, uu tien map chua thu hoach),
+  describe(cur,dst,tried), dump() (1 dong/map + dong ket, ASCII).
+- New HsoNav.java: may trang thai "do duong" co gioi han (MAX_HOPS=25, TOTAL_MS=8', cooldown=5',
+  MAX_ROUNDS=3). step() tra R_NONE/R_MOVING(fMap)/R_WAIT/R_EXHAUSTED.
+- HsoAutoFarm.doGoTo: khi nextHop<0 (khong phai luc Auto NV pha WORK) -> HsoNav.step; R_MOVING thi
+  di toi fMap (muc tieu tam), het ngan sach thi logNoRoute (5s/lan). Them mapEnterMs, logNoRoute.
+- Chet -> quay lai: handleDeath dat resumeAfterDeath khi (manualOn||mineGoback)&&spot!=null;
+  sau "da hoi sinh" thi started=true, gobackActive=true, HsoNav.reset(spot.mapId) ->
+  log "goback: resume armed". Ve toi spot -> "HSO goback: arrived" + HsoNav.reset(-1).
+- GO/CHE: "Giu mo" KHONG con tu dung sau 5 lan chet (truoc: started=false, manualOn=false ->
+  dung ngoi tai nha). Che do khac giu nguyen nguong 5.
+- Menu: them "Dump do thi duong di" (id 65) -> HsoMapGraph.dump().
+- Marker test: hso_dump.txt -> dump; hso_gomap_<id>.txt -> GoMap (de test do duong).
+
+Da verify trong HERO:
+- Mod load OK (menu selfTest items=14), khong loi.
+- hso_dump.txt: in day du do thi (seen=40, real_edges=111) + "HSO graph dump: end ...".
+- hso_gomap_82.txt: "HSO nav: explore start/hop/arrived", "GO_MAP: map 1 -> 50 qua cong",
+  "HSO nav: explore exhausted ... reason=frontier", "GO_MAP: khong co duong ... nav=cooldown/gaveup".
+- Sua proven() de di xuyen map thu hoach 1 phan -> explorer di tiep (hop 2, hop 3) thay vi ket.
+- CAN TEST: chet that -> "goback: resume armed" -> di ve -> "HSO goback: arrived".

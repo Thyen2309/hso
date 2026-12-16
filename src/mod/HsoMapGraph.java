@@ -20,6 +20,8 @@ public final class HsoMapGraph {
     private static boolean loaded;
     // Lop canh THAT: map da "thu hoach" danh sach cong that -> REAL[map][*].
     private static final boolean[] SEEN = new boolean[92];
+    /** Thu hoach duoc coi la day du chua (moi cong deu giai duoc map dich). */
+    private static final boolean[] COMPLETE = new boolean[92];
     private static final boolean[][] REAL = new boolean[92][92];
     // Dem so lan di qua cong that bi that bai (cong co that nhung vi tri/di chuyen loi).
     private static final byte[][] FAIL = new byte[92][92];
@@ -312,6 +314,10 @@ public final class HsoMapGraph {
         return id >= 0 && id < 92 && SEEN[id];
     }
 
+    public static boolean isComplete(int id) {
+        return id >= 0 && id < 92 && COMPLETE[id];
+    }
+
     /** Thu hoach danh sach cong THAT cua 1 map: bo canh doan sai + ghi canh that.
      *  complete=true khi MOI cong deu giai duoc map dich (luc do moi dam bo canh doan). */
     public static void harvest(int map, int[] targets, int n, boolean complete) {
@@ -341,6 +347,7 @@ public final class HsoMapGraph {
             }
         }
         SEEN[map] = true;
+        COMPLETE[map] = true;
         for (int t = 0; t < 92; ++t) {
             if (t == map) continue;
             if (!present[t] && LINK[map][t] != 0 && !REAL[map][t]) {
@@ -379,6 +386,157 @@ public final class HsoMapGraph {
         return out;
     }
 
+    /** Cong THAT (khong doan): a -> b di duoc bang canh da xac nhan (hoac thuyen). */
+    private static boolean proven(int a, int b) {
+        if (a < 0 || a >= 92 || b < 0 || b >= 92) return false;
+        if (BAD[a][b] != 0) return false;
+        if (BOAT[a][b]) return true;
+        // REAL gom ca canh tu thu hoach day du lan thu hoach mot phan (deu la canh that).
+        return REAL[a][b];
+    }
+
+    /**
+     * Chon map "bien" (chua thu hoach / chua day du) gan nhat de di toi hoc them duong.
+     * BFS tren CANH THAT (khong dung doan). Bo qua map da thu (tried). -1 neu khong con.
+     */
+    public static int pickFrontier(int from, int dst, boolean[] tried) {
+        if (!valid(from)) return -1;
+        ensureLoaded2();
+        int[] dist = new int[92];
+        int[] q = new int[92];
+        for (int i = 0; i < 92; ++i) dist[i] = -1;
+        int head = 0;
+        int tail = 0;
+        dist[from] = 0;
+        q[tail++] = from;
+        int best = -1;
+        int bestD = 1 << 30;
+        int bestTie = 1 << 30;
+        while (head < tail) {
+            int cur = q[head++];
+            for (int i = 0; i < 92; ++i) {
+                if (!proven(cur, i) || dist[i] >= 0) continue;
+                dist[i] = dist[cur] + 1;
+                q[tail++] = i;
+                if (tried != null && tried[i]) continue;
+                if (SEEN[i] && COMPLETE[i]) continue;
+                String nm = name(i);
+                if (nm == null || nm.length() == 0) continue;
+                int tie = i - dst;
+                if (tie < 0) tie = -tie;
+                if (dist[i] < bestD || (dist[i] == bestD && tie < bestTie)) {
+                    bestD = dist[i];
+                    bestTie = tie;
+                    best = i;
+                }
+            }
+        }
+        return best;
+    }
+
+    /** Mo ta ngan gon trang thai do thi cho log (seen + frontier + tried). */
+    public static String describe(int cur, int dst, boolean[] tried) {
+        ensureLoaded2();
+        int seen = 0;
+        for (int i = 0; i < 92; ++i) if (SEEN[i]) ++seen;
+        StringBuffer fr = new StringBuffer();
+        int n = 0;
+        for (int i = 0; i < 92 && n < 12; ++i) {
+            if (tried != null && tried[i]) continue;
+            if (SEEN[i] && COMPLETE[i]) continue;
+            String nm = name(i);
+            if (nm == null || nm.length() == 0) continue;
+            if (n++ > 0) fr.append(',');
+            fr.append(i);
+        }
+        StringBuffer tr = new StringBuffer();
+        int m = 0;
+        if (tried != null) {
+            for (int i = 0; i < 92 && m < 12; ++i) {
+                if (!tried[i]) continue;
+                if (m++ > 0) tr.append(',');
+                tr.append(i);
+            }
+        }
+        return "seen=" + seen + " frontier=[" + fr.toString() + "] tried=[" + tr.toString() + "]";
+    }
+
+    /** In toan bo do thi da biet ra log (1 dong/map + dong ket). */
+    public static void dump() {
+        ensureLoaded2();
+        int seen = 0;
+        int re = 0;
+        int ge = 0;
+        int bad = 0;
+        for (int i = 0; i < 92; ++i) {
+            if (SEEN[i]) ++seen;
+            for (int j = 0; j < 92; ++j) {
+                if (REAL[i][j]) ++re;
+                if (LINK[i][j] != 0 && !REAL[i][j]) ++ge;
+                if (BAD[i][j] != 0) ++bad;
+            }
+        }
+        int[] xy = new int[2];
+        for (int i = 0; i < 92; ++i) {
+            boolean any = SEEN[i];
+            for (int j = 0; j < 92 && !any; ++j) {
+                if (REAL[i][j] || (LINK[i][j] != 0 && !REAL[i][j]) || BAD[i][j] != 0 || FAIL[i][j] != 0) any = true;
+            }
+            if (!any) continue;
+            StringBuffer sb = new StringBuffer();
+            sb.append("HSO graph dump: m=").append(i).append('(').append(ascii(name(i))).append(')')
+              .append(" seen=").append(SEEN[i] ? 1 : 0)
+              .append(" complete=").append(COMPLETE[i] ? 1 : 0);
+            sb.append(" real=[");
+            int c = 0;
+            for (int j = 0; j < 92; ++j) {
+                if (!REAL[i][j]) continue;
+                if (c++ > 0) sb.append(',');
+                sb.append(j);
+                if (learnedPortal(i, j, xy)) {
+                    sb.append('(').append(xy[0]).append(',').append(xy[1]).append(')');
+                } else {
+                    sb.append("(?,?)");
+                }
+            }
+            sb.append("] guess=[");
+            c = 0;
+            for (int j = 0; j < 92; ++j) {
+                if (LINK[i][j] == 0 || REAL[i][j]) continue;
+                if (c++ > 0) sb.append(',');
+                sb.append(j);
+            }
+            sb.append("] bad=[");
+            c = 0;
+            for (int j = 0; j < 92; ++j) {
+                if (BAD[i][j] == 0) continue;
+                if (c++ > 0) sb.append(',');
+                sb.append(j);
+            }
+            sb.append("] fail=[");
+            c = 0;
+            for (int j = 0; j < 92; ++j) {
+                if (FAIL[i][j] == 0) continue;
+                if (c++ > 0) sb.append(',');
+                sb.append(j).append(':').append(FAIL[i][j]);
+            }
+            sb.append(']');
+            HsoLog.i(sb.toString());
+        }
+        HsoLog.i("HSO graph dump: end seen=" + seen + " real_edges=" + re
+                + " guess_edges=" + ge + " bad=" + bad);
+    }
+
+    private static String ascii(String s2) {
+        if (s2 == null) return "?";
+        StringBuffer b = new StringBuffer();
+        for (int i = 0; i < s2.length(); ++i) {
+            char c = s2.charAt(i);
+            b.append(c < 128 ? c : '?');
+        }
+        return b.toString();
+    }
+
     // ---------------- RMS hso_graph2 (SEEN + REAL) ----------------
 
     private static void ensureLoaded2() {
@@ -398,6 +556,7 @@ public final class HsoMapGraph {
                         continue;
                     }
                     SEEN[map] = true;
+                    COMPLETE[map] = true;
                     for (int k = 0; k < c; ++k) {
                         int t = in.readUnsignedByte();
                         if (valid(t)) REAL[map][t] = true;
@@ -442,6 +601,7 @@ public final class HsoMapGraph {
     public static void resetLearned() {
         for (int i = 0; i < 92; ++i) {
             SEEN[i] = false;
+            COMPLETE[i] = false;
             for (int j = 0; j < 92; ++j) {
                 REAL[i][j] = false;
                 FAIL[i][j] = 0;

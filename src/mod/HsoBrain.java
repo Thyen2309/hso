@@ -37,7 +37,7 @@ public final class HsoBrain {
     }
 
     public static int decide(HsoState hsoState, HsoSpot hsoSpot) {
-        if (hsoState.loading) {
+        if (hsoState.loading || hsoState.mapId < 0) {
             return 0;
         }
         if (hsoState.isDead) {

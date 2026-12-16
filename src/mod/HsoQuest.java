@@ -191,6 +191,11 @@ public final class HsoQuest {
         }
     }
 
+    /** True khi Auto NV dang tu tim duong o pha WORK (de khong dung HsoNav chung). */
+    public static boolean isWorking() {
+        return phase == PHASE_WORK;
+    }
+
     public static boolean tick(HsoState s, long now) {
         if (!HsoAutoFarm.guildQuestOn && !HsoAutoFarm.dailyQuestOn) {
             return false;

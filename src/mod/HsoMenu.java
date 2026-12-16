@@ -13,7 +13,12 @@ public final class HsoMenu extends ez {
     private static eo itemSpot;
     private static eo itemCombat;
     private static eo itemSpecial;
-    private static eo itemAttackPlayers;
+    private static eo itemAutoMine;
+    private static eo itemAutoMineOn;
+    private static eo itemMinePk;
+    private static eo itemMineAttack;
+    private static eo itemMineGoback;
+    private static eo itemMineBack;
     private static eo itemLogin;
     private static eo itemPet;
     private static eo itemPetOn;
@@ -27,9 +32,11 @@ public final class HsoMenu extends ez {
     private static eo itemDungeonBoth;
     private static eo itemDungeonOff;
     private static eo itemMecung;
+    private static eo itemGraphDump;
     private static eo itemLog;
     private static boolean wantReopen;
     private static boolean reopenPet;
+    private static boolean reopenMine;
     private static long reopenAt;
     private static int mapPage;
     private static final int MAP_PAGE = 12;
@@ -52,8 +59,23 @@ public final class HsoMenu extends ez {
         if (itemSpecial == null) {
             itemSpecial = new eo("Tan cong dac biet", 87, INSTANCE);
         }
-        if (itemAttackPlayers == null) {
-            itemAttackPlayers = new eo("Danh nguoi choi", 98, INSTANCE);
+        if (itemAutoMine == null) {
+            itemAutoMine = new eo("Auto chiem mo", 89, INSTANCE);
+        }
+        if (itemAutoMineOn == null) {
+            itemAutoMineOn = new eo("Auto chiem mo", 60, INSTANCE);
+        }
+        if (itemMinePk == null) {
+            itemMinePk = new eo("Danh nguoi", 62, INSTANCE);
+        }
+        if (itemMineAttack == null) {
+            itemMineAttack = new eo("Danh mo", 61, INSTANCE);
+        }
+        if (itemMineGoback == null) {
+            itemMineGoback = new eo("Giu mo (goback)", 64, INSTANCE);
+        }
+        if (itemMineBack == null) {
+            itemMineBack = new eo("Quay lai", 63, INSTANCE);
         }
         if (itemLogin == null) {
             itemLogin = new eo("Auto login", 81, INSTANCE);
@@ -82,6 +104,7 @@ public final class HsoMenu extends ez {
         if (itemDungeonBoth == null) itemDungeonBoth = new eo("Free hoac ngoc", 95, INSTANCE);
         if (itemDungeonOff == null) itemDungeonOff = new eo("Tat Auto Pho Ban", 96, INSTANCE);
         if (itemMecung == null) itemMecung = new eo("Auto Me Cung", 97, INSTANCE);
+        if (itemGraphDump == null) itemGraphDump = new eo("Dump do thi duong di", 65, INSTANCE);
         if (itemLog == null) {
             itemLog = new eo("Xem log HSO", 79, INSTANCE);
         }
@@ -93,7 +116,7 @@ public final class HsoMenu extends ez {
         itemSpot.a = spotLabel();
         itemCombat.a = combatLabel();
         itemSpecial.a = specialLabel();
-        itemAttackPlayers.a = attackPlayersLabel();
+        itemAutoMine.a = autoMineLabel();
         itemLogin.a = loginLabel();
         itemPet.a = "Auto pet";
         itemQuest.a = questLabel();
@@ -104,7 +127,7 @@ public final class HsoMenu extends ez {
         vector.a(itemSpot);
         vector.a(itemCombat);
         vector.a(itemSpecial);
-        vector.a(itemAttackPlayers);
+        vector.a(itemAutoMine);
         vector.a(itemLogin);
         vector.a(itemPet);
         vector.a(itemGoMap);
@@ -112,6 +135,7 @@ public final class HsoMenu extends ez {
         vector.a(itemQuestDaily);
         vector.a(itemDungeon);
         vector.a(itemMecung);
+        vector.a(itemGraphDump);
         vector.a(itemLog);
     }
 
@@ -205,6 +229,34 @@ public final class HsoMenu extends ez {
         }
     }
 
+    /** Menu con "Auto chiem mo": bat/tat + danh nguoi (khac co) + danh mo. */
+    public static void showMineMenu() {
+        try {
+            if (er.t == null) {
+                return;
+            }
+            if (er.x != null || er.y != null) {
+                return;
+            }
+            ensureItems();
+            itemAutoMineOn.a = autoMineLabel();
+            itemMinePk.a = minePkLabel();
+            itemMineAttack.a = mineAttackLabel();
+            itemMineGoback.a = mineGobackLabel();
+            t vector = new t("HsoMineMenu");
+            vector.a(itemAutoMineOn);
+            vector.a(itemMinePk);
+            vector.a(itemMineAttack);
+            vector.a(itemMineGoback);
+            vector.a(itemMineBack);
+            er.l();
+            er.q();
+            er.t.a(vector, 2, "Auto chiem mo", false, null);
+        } catch (Throwable t) {
+            HsoLog.e("mine menu: " + t);
+        }
+    }
+
     public static void showDungeonMenu() {
         try {
             if (er.t == null || er.x != null || er.y != null) return;
@@ -239,9 +291,20 @@ public final class HsoMenu extends ez {
         return "Tan cong DB (quai): " + state;
     }
 
-    private static String attackPlayersLabel() {
-        String state = HsoCombat.attackPlayers ? fr.db : fr.dc;
-        return "Tan cong nguoi (PK): " + state;
+    private static String autoMineLabel() {
+        return "Auto chiem mo: " + (HsoCombat.autoMine ? fr.db : fr.dc);
+    }
+
+    private static String minePkLabel() {
+        return "Danh nguoi (khac co): " + (HsoCombat.attackPlayers ? fr.db : fr.dc);
+    }
+
+    private static String mineAttackLabel() {
+        return "Danh mo: " + (HsoCombat.mineAttack ? fr.db : fr.dc);
+    }
+
+    private static String mineGobackLabel() {
+        return "Giu mo (goback): " + (HsoAutoFarm.mineGoback ? fr.db : fr.dc);
     }
 
     private static String loginLabel() {
@@ -289,6 +352,7 @@ public final class HsoMenu extends ez {
     private static void requestReopen() {
         wantReopen = true;
         reopenPet = false;
+        reopenMine = false;
         reopenAt = 0L;
     }
 
@@ -296,6 +360,15 @@ public final class HsoMenu extends ez {
     private static void requestReopenPet() {
         wantReopen = true;
         reopenPet = true;
+        reopenMine = false;
+        reopenAt = 0L;
+    }
+
+    /** Nhu tren nhung mo lai menu con "Auto chiem mo". */
+    private static void requestReopenMine() {
+        wantReopen = true;
+        reopenPet = false;
+        reopenMine = true;
         reopenAt = 0L;
     }
 
@@ -319,6 +392,9 @@ public final class HsoMenu extends ez {
         if (reopenPet) {
             reopenPet = false;
             showPetMenu();
+        } else if (reopenMine) {
+            reopenMine = false;
+            showMineMenu();
         } else {
             show();
         }
@@ -349,10 +425,32 @@ public final class HsoMenu extends ez {
                 itemSpecial.a = specialLabel();
                 er.a(itemSpecial.a);
                 requestReopen();
-            } else if (id == 98) {
+            } else if (id == 89) {
+                showMineMenu();
+            } else if (id == 60) {
+                HsoCombat.autoMine = !HsoCombat.autoMine;
+                if (!HsoCombat.autoMine) {
+                    HsoAutoFarm.setMineGoback(false);
+                }
+                itemAutoMineOn.a = autoMineLabel();
+                er.a(itemAutoMineOn.a);
+                requestReopenMine();
+            } else if (id == 64) {
+                HsoAutoFarm.setMineGoback(!HsoAutoFarm.mineGoback);
+                itemMineGoback.a = mineGobackLabel();
+                er.a(itemMineGoback.a);
+                requestReopenMine();
+            } else if (id == 62) {
                 HsoCombat.attackPlayers = !HsoCombat.attackPlayers;
-                itemAttackPlayers.a = attackPlayersLabel();
-                er.a(itemAttackPlayers.a);
+                itemMinePk.a = minePkLabel();
+                er.a(itemMinePk.a);
+                requestReopenMine();
+            } else if (id == 61) {
+                HsoCombat.mineAttack = !HsoCombat.mineAttack;
+                itemMineAttack.a = mineAttackLabel();
+                er.a(itemMineAttack.a);
+                requestReopenMine();
+            } else if (id == 63) {
                 requestReopen();
             } else if (id == 81) {
                 HsoReconnect.enabled = !HsoReconnect.enabled;
@@ -434,6 +532,11 @@ public final class HsoMenu extends ez {
             } else if (id >= 100 && id < 100 + MAP_PAGE) {
                 HsoAutoFarm.setGoMapTarget(arg);
                 er.t.k();
+            } else if (id == 65) {
+                HsoLog.i("HSO graph dump: requested");
+                HsoMapGraph.dump();
+                er.a("Da in do thi ra log");
+                requestReopen();
             } else if (id == 79) {
                 er.c(HsoLog.tail(1200), new eo(fr.ac, -1));
                 requestReopen();
