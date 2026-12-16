@@ -1,0 +1,6 @@
+Manifest-Version: 1.0
+Ant-Version: Apache Ant 1.10.15
+Created-By: 1.8.0_514-b01 (Temurin)
+Main-Class: org.recompile.freej2me.FreeJ2ME
+Implementation-Title: FreeJ2ME-Plus
+

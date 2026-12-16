@@ -236,12 +236,12 @@ public final class HsoMenu extends ez {
 
     private static String specialLabel() {
         String state = HsoCombat.specialOn ? fr.db : fr.dc;
-        return "Tan cong DB: " + state;
+        return "Tan cong DB (quai): " + state;
     }
 
     private static String attackPlayersLabel() {
         String state = HsoCombat.attackPlayers ? fr.db : fr.dc;
-        return "Danh nguoi choi: " + state;
+        return "Tan cong nguoi (PK): " + state;
     }
 
     private static String loginLabel() {

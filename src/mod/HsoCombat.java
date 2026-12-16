@@ -1,6 +1,9 @@
 /**
- * Tu danh khi dung yen: chon quai gan nhat va dung lan luot cac skill
- * tren thanh ky nang (3 tab x 6 o), theo cach mod mau goi skill cua game.
+ * Chien dau cua mod, tach 3 che do doc lap:
+ *   - specialOn  ("Tan cong DB"): gui packet skill truc tiep, CHI nham QUAI.
+ *   - attackPlayers ("Tan cong nguoi"): CHI nham NGUOI CHOI (co the gay sat thuong),
+ *     gui skill truc tiep len server voi nhip nhanh.
+ *   - combatOn   ("Tu danh"): dung skill theo o cua game (cy.g.a), chi nham quai.
  *
  * Dua vao API cua game:
  *   cm.z[tab][slot]  -> o ky nang (fx.c == fx.f la skill, fx.e la o trong)
@@ -9,14 +12,20 @@
  *   cy.i             -> muc tieu hien tai
  */
 public final class HsoCombat {
-    /** Gui lenh danh truc tiep, khong chay chuoi animation cua player. */
+    /** Gui lenh danh truc tiep, khong chay chuoi animation cua player. CHI danh QUAI. */
     public static boolean specialOn = true;
-    /** Cho phep "Tan cong dac biet" danh ca nguoi choi (PK). Mac dinh BAT. */
-    public static boolean attackPlayers = true;
+    /** Tan cong NGUOI (PK): chi nham nguoi choi co the gay sat thuong. Mac dinh TAT. */
+    public static boolean attackPlayers = false;
     private static long lastCastAt;
+    private static long lastPkAt;
     private static long lastLog;
     private static long lastChase;
     private static final HsoAdapter ADAPTER = new HsoAdapter();
+    private static final int RANGE = 320;
+    private static final int PK_RANGE = 380;
+    private static final long CAST_MS = 250L;
+    /** Nhip danh nguoi nhanh hon (tang toc do ra don). */
+    private static final long PK_CAST_MS = 120L;
     private static int slot = -1;
     private static int tab;
 
@@ -28,39 +37,72 @@ public final class HsoCombat {
         slot = -1;
         tab = 0;
         lastCastAt = 0L;
+        lastPkAt = 0L;
         lastLog = 0L;
     }
 
     public static void tick(HsoState s, long now) {
-        if ((!HsoAutoFarm.combatOn && !specialOn && !HsoDungeon.isInInstance()) || s.isDead) {
+        if (s.isDead) {
             return;
         }
         cm me = cy.g;
         if (me == null) {
             return;
         }
-        bj target;
+
+        // Trong pho ban: danh quai quanh cuc da (xu ly rieng).
         if (HsoDungeon.isInInstance()) {
-            target = HsoDungeon.currentTarget(s);
+            bj target = HsoDungeon.currentTarget(s);
             if (target == null) return;
-        } else {
-            target = cy.i;
-            // Moi tick tu kiem tra lai muc tieu: game xoa cy.i khi mo Hanh trang/menu,
-            // nen phai tim lai de "Tan cong dac biet" van danh.
-            if (!validTarget(target, me)) {
-                target = findTarget(me, 320);
-                if (target == null) {
-                    if (now - lastLog > 5000L) {
-                        lastLog = now;
-                        HsoLog.i("combat: khong co quai trong tam");
-                    }
-                    return;
+            cy.i = target;
+            chaseIfScreenOpen(me, target, now);
+            if (now - lastCastAt < CAST_MS) return;
+            lastCastAt = now;
+            specialCast(me, target, now);
+            return;
+        }
+
+        // Tan cong NGUOI (PK): chi nham nguoi choi, gui skill truc tiep, nhip nhanh.
+        if (attackPlayers) {
+            bj pk = findPlayerTarget(me, PK_RANGE);
+            if (pk != null) {
+                cy.i = pk;
+                chaseIfScreenOpen(me, pk, now);
+                if (now - lastPkAt >= PK_CAST_MS) {
+                    lastPkAt = now;
+                    specialCast(me, pk, now);
                 }
+                return;
             }
         }
-        cy.i = target; // giu muc tieu (ca khi man hinh mo)
-        // Man hinh mo (vd Hanh trang) -> game khong tu chay toi quai; mod tu chay toi muc tieu
-        // de "Tan cong dac biet" van danh, tranh dung yen bi danh.
+
+        // Tan cong dac biet (DB) / Tu danh: CHI nham QUAI.
+        if (!specialOn && !HsoAutoFarm.combatOn) {
+            return;
+        }
+        bj target = (cy.i != null && validMobTarget(cy.i, me)) ? cy.i : findMobTarget(me, RANGE);
+        if (target == null) {
+            if (now - lastLog > 5000L) {
+                lastLog = now;
+                HsoLog.i("combat: khong co quai trong tam");
+            }
+            return;
+        }
+        cy.i = target;
+        chaseIfScreenOpen(me, target, now);
+        if (now - lastCastAt < CAST_MS) {
+            return;
+        }
+        lastCastAt = now;
+        if (specialOn) {
+            specialCast(me, target, now);
+        } else {
+            castNext(me, now);
+        }
+    }
+
+    /** Man hinh mo (vd Hanh trang) -> game khong tu chay toi muc tieu; mod tu chay toi. */
+    private static void chaseIfScreenOpen(cm me, bj target, long now) {
         try {
             if (target != null && er.b != null && er.b != er.e && me.dl == null) {
                 int d = HsoAdapter.dist(me.bg, me.bh, target.bg, target.bh);
@@ -72,38 +114,27 @@ public final class HsoCombat {
         } catch (Throwable t) {
             // ignore
         }
-        if (now - lastCastAt < 250L) {
-            return;
-        }
-        lastCastAt = now;
-        if (specialOn || HsoDungeon.isInInstance()) {
-            specialCast(me, target, now);
-        } else {
-            castNext(me, now);
-        }
     }
 
-    private static boolean validTarget(bj b, cm me) {
+    /** Quai (cQ==1) hop le de danh. */
+    private static boolean validMobTarget(bj b, cm me) {
         if (b == null || b.dg || b == me) {
             return false;
         }
         if (b.db == 4 || b.bD <= 0) {
             return false;
         }
-        if (HsoDungeon.isInInstance()) return b.cQ == 1 && b instanceof bi;
-        // Quái: cQ=1. Người chơi: cQ=0, nhận khi mod cho phép PK (attackPlayers)
-        // và game xác nhận mục tiêu có thể gây sát thương (me.e): khác cờ/đồ sát.
-        if (b.cQ != 1 && !(attackPlayers && b.cQ == 0 && me.e(b))) {
+        if (b.cQ != 1) {
             return false;
         }
-        if (b.cQ == 1 && HsoAutoFarm.guildQuestOn && b instanceof bi
+        if (HsoAutoFarm.guildQuestOn && b instanceof bi
                 && !HsoQuest.isRequiredMonster(((bi)b).y)) {
             return false;
         }
-        return HsoAdapter.dist(me.bg, me.bh, b.bg, b.bh) <= 320;
+        return HsoAdapter.dist(me.bg, me.bh, b.bg, b.bh) <= RANGE;
     }
 
-    private static bj findTarget(cm me, int range) {
+    private static bj findMobTarget(cm me, int range) {
         t all = cy.k;
         if (all == null) {
             return null;
@@ -112,20 +143,9 @@ public final class HsoCombat {
         int bestD = range + 1;
         for (int i = 0; i < all.a(); ++i) {
             Object o = all.a(i);
-            if (!(o instanceof bj)) {
-                continue;
-            }
+            if (!(o instanceof bj)) continue;
             bj b = (bj)o;
-            if (b == me || b.dg || b.db == 4 || b.bD <= 0) {
-                continue;
-            }
-            if (b.cQ != 1 && !(attackPlayers && b.cQ == 0 && me.e(b))) {
-                continue;
-            }
-            if (b.cQ == 1 && HsoAutoFarm.guildQuestOn && b instanceof bi
-                    && !HsoQuest.isRequiredMonster(((bi)b).y)) {
-                continue;
-            }
+            if (!validMobTarget(b, me)) continue;
             int d = HsoAdapter.dist(me.bg, me.bh, b.bg, b.bh);
             if (d < bestD) {
                 bestD = d;
@@ -133,6 +153,52 @@ public final class HsoCombat {
             }
         }
         return best;
+    }
+
+    /** Nguoi choi (cm / cQ==0) co the gay sat thuong (khac co / khac team). */
+    private static bj findPlayerTarget(cm me, int range) {
+        t all = cy.k;
+        if (all == null) {
+            return null;
+        }
+        bj best = null;
+        int bestD = range + 1;
+        for (int i = 0; i < all.a(); ++i) {
+            Object o = all.a(i);
+            if (!(o instanceof bj)) continue;
+            bj b = (bj)o;
+            if (b == me || b.dg || b.db == 4 || b.bD <= 0) continue;
+            if (!(b instanceof cm) && b.cQ != 0) continue;   // chi nguoi choi
+            if (!canHurtPlayer(me, b)) continue;
+            int d = HsoAdapter.dist(me.bg, me.bh, b.bg, b.bh);
+            if (d < bestD) {
+                bestD = d;
+                best = b;
+            }
+        }
+        return best;
+    }
+
+    /**
+     * Co danh duoc nguoi choi nay khong. Uu tien game (me.e = khac co/do sat...),
+     * du phong: ca hai dang bat co (1..9) nhung KHAC mau co -> ke thu.
+     */
+    private static boolean canHurtPlayer(cm me, bj b) {
+        try {
+            if (me.e(b)) {
+                return true;
+            }
+        } catch (Throwable t) {
+            // ignore
+        }
+        try {
+            if (me.cR >= 1 && me.cR <= 9 && b.cR >= 1 && b.cR <= 9 && me.cR != b.cR) {
+                return true;
+            }
+        } catch (Throwable t) {
+            // ignore
+        }
+        return false;
     }
 
     /** Chon o ky nang ke tiep co skill (bo qua o trong / binh mau) va dung. */
@@ -172,8 +238,9 @@ public final class HsoCombat {
     }
 
     /**
-     * Gui truc tiep packet skill toi server. Khong goi me.a(slot, true), vi
-     * ham do khoi tao chuoi animation/di chuyen cua player.
+     * Gui truc tiep packet skill toi server (khong qua animation cua player).
+     * Uu tien me.a(skill, target); neu khong co targets thi tu tao vector
+     * (nhu DAO fire_monster) de van danh duoc nguoi choi.
      */
     private static void specialCast(cm me, bj target, long now) {
         for (int tries = 0; tries < 30; ++tries) {
@@ -198,9 +265,13 @@ public final class HsoCombat {
                 cm.d = tab;
                 try {
                     // Dung API game giong mod mau: tu kiem tra skill, dich, tam va cooldown.
-                t targets = me.a(f.a, target);
-                if (targets == null || targets.a() <= 0) continue;
-                gr.a().a(targets, (byte)f.a);
+                    t targets = me.a(f.a, target);
+                    if (targets == null || targets.a() <= 0) {
+                        // Du phong: tu tao target vector de gui thang len server.
+                        targets = new t("mod target");
+                        targets.a(new cd((short)target.cP, (byte)target.cQ));
+                    }
+                    gr.a().a(targets, (byte)f.a);
                 } finally {
                     cm.d = oldTab;
                 }
@@ -208,6 +279,7 @@ public final class HsoCombat {
                     lastLog = now;
                     HsoLog.i("combat special: slot=" + slot + " tab=" + tab + " target="
                             + (target == null ? "-" : ("" + target.cP))
+                            + (attackPlayers ? " PK" : "")
                             + " screen=" + (er.b == null ? "-" : er.b.getClass().getName()));
                 }
             } catch (Throwable t) {

@@ -64,6 +64,24 @@ Build sẽ: compile stub → compile `src\mod\*.java` → compile injector → c
 
 ## 3. Lịch sử những gì đã làm (theo thứ tự)
 
+### Cập nhật 2026-12-15 — Tách "Tấn công người" (PK) khỏi "Tấn công DB"; quy tắc backup
+- **Quy tắc mới (theo yêu cầu)**: trước mỗi lần sửa **luôn tạo backup** (`backup/snapshot_<ts>/`);
+  **không đụng chức năng cũ** nếu user không yêu cầu. Backup gần nhất: `snapshot_20261215_023452`.
+- **Tách chức năng** (trước đây DB đánh cả quái lẫn người, PK lỗi khi khác màu cờ):
+  - `HsoCombat.specialOn` ("Tấn công DB") → **CHỈ quái** (`cQ==1`).
+  - `HsoCombat.attackPlayers` ("Tấn công người") → **CHỈ người chơi** (`cm`/`cQ==0`), mặc định **TẮT**,
+    gửi packet skill trực tiếp lên server, nhịp nhanh (`PK_CAST_MS=120`).
+  - `combatOn` ("Tự đánh") → skill theo ô của game, chỉ quái.
+  - Menu: 87 = `Tan cong DB (quai)`, 98 = `Tan cong nguoi (PK)`.
+- **Sửa lỗi PK khi khác màu cờ**: `findPlayerTarget` dùng `canHurtPlayer` = `cy.g.e(b)` HOẶC dự phòng
+  "cả hai bật cờ 1..9 nhưng khác màu" → kẻ thù (nên đánh được khi 2 bên khác cờ).
+- **Gửi skill trực tiếp**: `specialCast` ưu tiên `me.a(skill, target)`; nếu rỗng thì tự dựng vector
+  `new cd(cP, cQ)` (như DAO `fire_monster`) → vẫn đánh được người chơi.
+- **Tốc độ**: nhịp PK 120ms (nhanh hơn DB 250ms). Lưu ý: cooldown skill là **server-side**; client chỉ
+  bỏ qua animation/kiem tra CD nội bộ nên ra đòn nhanh hơn, nhưng server vẫn giới hạn.
+- **Đã kiểm tra live**: DB vẫn đánh quái bình thường (`combat special ... screen=cy`), không lỗi.
+  PK cần test với người chơi khác cờ (user tự test).
+
 ### Cập nhật 2026-12-11 — Lưu điểm farm (map+x+y+khu) để vào lại game về đúng khu
 - **Nguyên nhân**: `spot` (điểm farm gồm map+x+y+**khu**) chỉ nằm trong RAM, không lưu RMS. Vào lại game
   → `spot=null` → mod tự lưu điểm tại chỗ spawn → farm tại chỗ, **không về khu**.
