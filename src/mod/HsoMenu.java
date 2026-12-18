@@ -33,6 +33,9 @@ public final class HsoMenu extends ez {
     private static eo itemDungeonOff;
     private static eo itemMecung;
     private static eo itemGraphDump;
+    private static eo itemSpeed;
+    private static eo itemSkillPick;
+    private static eo itemCd;
     private static eo itemLog;
     private static boolean wantReopen;
     private static boolean reopenPet;
@@ -105,6 +108,9 @@ public final class HsoMenu extends ez {
         if (itemDungeonOff == null) itemDungeonOff = new eo("Tat Auto Pho Ban", 96, INSTANCE);
         if (itemMecung == null) itemMecung = new eo("Auto Me Cung", 97, INSTANCE);
         if (itemGraphDump == null) itemGraphDump = new eo("Dump do thi duong di", 65, INSTANCE);
+        if (itemSpeed == null) itemSpeed = new eo("Toc do danh", 66, INSTANCE);
+        if (itemSkillPick == null) itemSkillPick = new eo("Chon chieu danh", 67, INSTANCE);
+        if (itemCd == null) itemCd = new eo("Hoi chieu", 68, INSTANCE);
         if (itemLog == null) {
             itemLog = new eo("Xem log HSO", 79, INSTANCE);
         }
@@ -123,6 +129,10 @@ public final class HsoMenu extends ez {
         itemQuestDaily.a = dailyQuestLabel();
         itemDungeon.a = dungeonLabel();
         itemMecung.a = mecungLabel();
+        itemGraphDump.a = "Dump do thi duong di";
+        itemSpeed.a = speedLabel();
+        itemSkillPick.a = skillPickLabel();
+        itemCd.a = cdMenuLabel();
         vector.a(itemGoback);
         vector.a(itemSpot);
         vector.a(itemCombat);
@@ -136,6 +146,9 @@ public final class HsoMenu extends ez {
         vector.a(itemDungeon);
         vector.a(itemMecung);
         vector.a(itemGraphDump);
+        vector.a(itemSpeed);
+        vector.a(itemSkillPick);
+        vector.a(itemCd);
         vector.a(itemLog);
     }
 
@@ -305,6 +318,19 @@ public final class HsoMenu extends ez {
 
     private static String mineGobackLabel() {
         return "Giu mo (goback): " + (HsoAutoFarm.mineGoback ? fr.db : fr.dc);
+    }
+
+    private static String speedLabel() {
+        return "Toc do danh: " + HsoSpeed.label();
+    }
+
+    private static String skillPickLabel() {
+        String n = HsoCombat.selectedSkillName();
+        return "Chon chieu danh: " + (n == null ? "Tu dong" : n);
+    }
+
+    private static String cdMenuLabel() {
+        return "Hoi chieu: " + HsoSpeed.cdLabel();
     }
 
     private static String loginLabel() {
@@ -532,6 +558,21 @@ public final class HsoMenu extends ez {
             } else if (id >= 100 && id < 100 + MAP_PAGE) {
                 HsoAutoFarm.setGoMapTarget(arg);
                 er.t.k();
+            } else if (id == 67) {
+                HsoCombat.cycleSkill();
+                itemSkillPick.a = skillPickLabel();
+                er.a(itemSkillPick.a);
+                requestReopen();
+            } else if (id == 66) {
+                HsoSpeed.cycle();
+                itemSpeed.a = speedLabel();
+                er.a(itemSpeed.a);
+                requestReopen();
+            } else if (id == 68) {
+                HsoSpeed.cycleCd();
+                itemCd.a = cdMenuLabel();
+                er.a(itemCd.a);
+                requestReopen();
             } else if (id == 65) {
                 HsoLog.i("HSO graph dump: requested");
                 HsoMapGraph.dump();

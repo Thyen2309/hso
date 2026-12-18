@@ -518,3 +518,86 @@ Da verify trong HERO:
   "HSO nav: explore exhausted ... reason=frontier", "GO_MAP: khong co duong ... nav=cooldown/gaveup".
 - Sua proven() de di xuyen map thu hoach 1 phan -> explorer di tiep (hop 2, hop 3) thay vi ket.
 - CAN TEST: chet that -> "goback: resume armed" -> di ve -> "HSO goback: arrived".
+## 16. 2026-12-18 - Toc do danh / hoi chieu (2 che do)
+
+Co che (da doc code): HSO tinh cooldown + nhip ra don o CLIENT.
+- cm.u[skillId].c (ms) = cooldown; dat = fz.a() (fz.g tu server; cm.I override, mac dinh -1) khi trung don
+  (fy.d -> cy.g.i, fy.java:206 -> cm.java:1122); tru dan theo thoi gian thuc trong cm.k().
+- cm.h(skillId,slot) chan khi u[].c>0 / thieu MP / cV==skillId.
+- Nhip gui packet: fy.c() chi gui khi er.au-k > gc.k va da toi khung danh ga.aq[effect].
+- Packet: quai cmd 9 (gr.a), nguoi cmd 6 (gr.b), dac biet cmd 40; payload [cmd][skill][count][targetId..].
+- Server khong gui lenh set cooldown => cooldown/toc do la client-side (server chi nhan lenh danh).
+
+Mod (HsoSpeed.java): mode OFF / EFFECT / DIRECT.
+- EFFECT: moi tick truoc me.a(slot,true): cm.u[skill].c=0, cV=-1, db=0; ha gc.k=0 va ga.aq[effect]=1
+  (cache + restore). Van co hieu ung chieu.
+- DIRECT: gui thang packet (cmd 9/6) qua directCast, khong hieu ung, nhanh nhat.
+- HsoCombat: nhip danh dung HsoSpeed.castMs() (90ms khi bat); specialCast re nhanh theo mode; log them speed=.
+- Menu: "Toc do danh: Tat / Nhanh + hieu ung / Ban thang (nhanh nhat)" (id 66, bam de doi).
+- Marker test: hso_speed1.txt -> EFFECT; hso_speed2.txt -> DIRECT.
+- onReconnected: HsoSpeed.restore()+resetCaches().
+
+Da verify HERO: menu items=15, doi mode duoc, log "combat special ... speed=1" khi danh quai, khong loi.
+CAN TEST: so sanh toc do + dam that (EFFECT vs DIRECT) va xem server co chan khong.
+## 17. 2026-12-18 (2) - Sua "dame luc co luc khong" + DIRECT co hien cooldown
+
+- Nguyen nhan "dame luc co luc khong":
+  1. Vong chon o ky nang xoay qua CA buff/ho tro (gc.e != 0 && != 1 -> cm.a khong danh) => luc danh luc khong.
+     Fix: specialCast + castNext chi dung skill danh: gc.e == 0 || gc.e == 1.
+  2. Mode EFFECT reset db=0 moi tick lam cat ngang animation truoc khung danh -> co lan khong gui packet.
+- DIRECT ("Nhanh, khong hieu ung"): ban thang packet (khong hieu ung), SAU DO dat cooldown hien thi
+  cm.u[skillId].c = d = CD_SHOW_MS (500ms), b = s.a(), a = fx.f -> o chieu van hien dong ho hoi chieu
+  va tru dan (cm.k) de biet dang dung chieu nao; hoi chieu nhanh (500ms). (HsoSpeed.applyCooldown)
+- Vong bam menu doi: OFF -> DIRECT (nhanh, khong hieu ung) -> EFFECT (co hieu ung) -> OFF.
+- Marker: hso_speed2.txt -> DIRECT; hso_speed1.txt -> EFFECT.
+- Verify HERO: log "combat special: ... speed=2" sau marker, loc skill hoat dong, khong loi.
+## 18. 2026-12-18 (3) - Khong xoay chieu + speed tu danh quai + DB mac dinh tat
+
+- specialOn (Tan cong DB) mac dinh = false.
+- Chuc nang toc do (HsoSpeed) bat len => tu danh quai: HsoCombat.tick duoc goi khi
+  specialOn || autoMine || HsoSpeed.on(); nhanh quai chay khi specialOn || combatOn || HsoSpeed.on().
+- specialCast KHONG con xoay vong o chieu: luon dung findAttackSkill() -> CO DINH 1 chieu,
+  uu tien skill that gc.e==1 truoc, roi moi e==0 (danh thuong/melee). Bo qua buff (e khac 0/1).
+- HsoSpeed.prepare: bo me.db=0 (truoc day cat ngang animation -> mat dame). Giu u.c=0, gc.k=0, ga.aq=1.
+  => dame deu + giu hieu ung; cooldown van tru (u.c dat khi trung don / applyCooldown o DIRECT).
+- cycle: OFF -> EFFECT (giu hieu ung) -> DIRECT -> OFF.
+- Verify HERO: menu items=15, marker hso_speed1 -> combat special speed=1, slot co dinh 0/0 (khong xoay).
+## 19. 2026-12-18 (4) - Xoay lai tat ca chieu danh + do gioi han server
+
+- specialCast: neu nguoi dung chon 1 chieu (pickTab>=0) -> dung chieu do; nguoc lai XOAY qua
+  TAT CA skill danh (skillAt: gc.e==0/1, bo buff) -> dung nhieu chieu. castSkill() tach rieng.
+- HsoSpeed.prepare: chi ngat animation khi da QUA khung danh (me.db==2 && me.dn>=2) roi moi cho
+  ra don moi -> ra don lien tuc ma khong mat packet (truoc day reset db=0 moi tick -> mat dame).
+- Log combat special co them hp= de do sat thuong.
+- Do trong HERO (dang di chuyen GO_MAP): mot so quai mat mau (1278/52466/64656/71239),
+  nhieu con full HP -> nhieu kha nang do NGOAI TAM (server bo qua), khong han la gioi han nhip.
+  => yeu to chinh la TAM danh; client da gui nhanh (90ms). Neu dung yen trong bai quai, dame se deu.
+- Menu items=16 (them "Chon chieu danh").
+- Neu can dame deu khi farm: them chase ngan (~90px) de vao tam; hien tai KHONG di toi muc tieu (theo yeu cau truoc).
+## 20. 2026-12-18 (5) - Chase ngan + do DPS that (server khong chan nhip)
+
+- Them chaseShort (~90px): khi danh ma muc tieu xa hon 90px va khong dang GoMap/Goback
+  (HsoAutoFarm.isNavigating) thi tu buoc toi; toi tam moi danh.
+- AP dung cho quai / PK / danh mo.
+- Log combat special them skill=<ten chieu>.
+- DO THAT (map 38, dung yen + speed EFFECT + goback):
+  target 6: hp 70733 -> 44428 -> 25944 (~26k/2s)
+  target 37: 62961 -> 34567 -> 18913 (~15-28k/2s)
+  Chieu: Mua dao / Bay guom / Xac tu gai doc / Doc kiem / Doan kiem...
+  => Xoay tat ca chieu danh OK; SERVER KHONG gioi han nhip (dame ra deu khi trong tam).
+  Truoc day "cham" la do di chuyen ngoai tam -> nay chase vao tam nen deu.
+## 21. 2026-12-18 (6) - Fix auto pet an (pet no / khong an duoc) + hoi chieu nhanh
+
+- HsoFeed:
+  - Doc do no pet: cj.aH (hien tai) / cj.aI (toi da) - chinh la thanh "Cho an" trong
+    bang pet (dz.a(n, aH, .., aI)). aH >= aI -> KHONG cho an, log "pet da NO".
+  - Khong cho an khi er.x != null (dang co hop thoai thong bao): truoc day feed spam
+    lam mo lien tuc hop thoai -> khoa nut bam ("ko bam duoc cai gi").
+  - Theo doi mon vua cho an (fedV): chi cho an mon ke khi server da tieu thu mon cu
+    (bien mat khoi ax.ai). Con nguyen sau 3s = khong an duoc; 3 lan lien tiep ->
+    tam dung 300s, log ro. Het gio tu thu lai.
+  - Log them no=<aH>/<aI>.
+- Marker test: hso_pet.txt -> auto pet ON (mau cam = tat ca).
+- Menu: them item "Hoi chieu" (id 68) va dua vao danh sach (truoc do quen vector.a),
+  cdMenuLabel() -> HsoSpeed.cdLabel(); HsoSpeed.cycleCd() doi 80..800ms.
+- Da verified: log pet an no=274/300 (doc do no OK), khong co exception.

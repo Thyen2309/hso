@@ -13,8 +13,8 @@
  *   cy.i             -> muc tieu hien tai
  */
 public final class HsoCombat {
-    /** Gui lenh danh truc tiep, khong chay chuoi animation cua player. CHI danh QUAI. */
-    public static boolean specialOn = true;
+    /** Gui lenh danh truc tiep, khong chay chuoi animation cua player. CHI danh QUAI. Mac dinh TAT. */
+    public static boolean specialOn = false;
     /** "Auto chiem mo": bat len -> TAT toan bo danh quai; chi con 2 muc con ben duoi. */
     public static boolean autoMine = false;
     /** Trong Auto chiem mo: danh nguoi (chi nguoi KHAC CO, bo qua mo). Mac dinh TAT. */
@@ -37,8 +37,14 @@ public final class HsoCombat {
     private static final long PK_CAST_MS = 120L;
     /** Nhip danh mo. */
     private static final long MINE_CAST_MS = 200L;
+    /** Chase ngan: bat dau di toi muc tieu khi xa hon CHASE_STOP px. */
+    private static final int CHASE_STOP = 150;
+    private static long lastShortChase;
     private static int slot = -1;
     private static int tab;
+    /** Chieu nguoi dung chon (tab/slot), -1 = tu dong uu tien skill that. */
+    public static int pickTab = -1;
+    public static int pickSlot = -1;
 
     private HsoCombat() {
     }
@@ -47,6 +53,8 @@ public final class HsoCombat {
     public static void reset() {
         slot = -1;
         tab = 0;
+        pickTab = -1;
+        pickSlot = -1;
         lastCastAt = 0L;
         lastPkAt = 0L;
         lastMineAt = 0L;
@@ -61,6 +69,9 @@ public final class HsoCombat {
         if (me == null) {
             return;
         }
+        if (HsoSpeed.on()) {
+            HsoSpeed.clampCooldowns();
+        }
 
         // "Auto chiem mo": bat len -> TAT toan bo danh quai; chi con 2 muc con:
         // danh nguoi (chi nguoi KHAC CO, bo qua mo) va danh mo.
@@ -69,7 +80,10 @@ public final class HsoCombat {
                 bj pk = findPlayerTarget(me, PK_RANGE);
                 if (pk != null) {
                     cy.i = pk;
-                    if (now - lastPkAt >= PK_CAST_MS) {
+                    if (chaseShort(me, pk, now)) {
+                        return;
+                    }
+                    if (now - lastPkAt >= HsoSpeed.castMs(PK_CAST_MS)) {
                         lastPkAt = now;
                         specialCast(me, pk, now);
                     }
@@ -84,7 +98,10 @@ public final class HsoCombat {
                 bj mine = findMineTarget(me, MINE_RANGE);
                 if (mine != null) {
                     cy.i = mine;
-                    if (now - lastMineAt >= MINE_CAST_MS) {
+                    if (chaseShort(me, mine, now)) {
+                        return;
+                    }
+                    if (now - lastMineAt >= HsoSpeed.castMs(MINE_CAST_MS)) {
                         lastMineAt = now;
                         specialCast(me, mine, now);
                     }
@@ -104,14 +121,14 @@ public final class HsoCombat {
             if (target == null) return;
             cy.i = target;
             chaseIfScreenOpen(me, target, now);
-            if (now - lastCastAt < CAST_MS) return;
+            if (now - lastCastAt < HsoSpeed.castMs(CAST_MS)) return;
             lastCastAt = now;
             specialCast(me, target, now);
             return;
         }
 
-        // Tan cong dac biet (DB) / Tu danh: CHI nham QUAI.
-        if (!specialOn && !HsoAutoFarm.combatOn) {
+        // Tan cong dac biet (DB) / Tu danh / tang toc: CHI nham QUAI.
+        if (!specialOn && !HsoAutoFarm.combatOn && !HsoSpeed.on()) {
             return;
         }
         bj target = (cy.i != null && validMobTarget(cy.i, me)) ? cy.i : findMobTarget(me, RANGE);
@@ -124,11 +141,14 @@ public final class HsoCombat {
         }
         cy.i = target;
         chaseIfScreenOpen(me, target, now);
-        if (now - lastCastAt < CAST_MS) {
+        if (chaseShort(me, target, now)) {
+            return;
+        }
+        if (now - lastCastAt < HsoSpeed.castMs(CAST_MS)) {
             return;
         }
         lastCastAt = now;
-        if (specialOn) {
+        if (specialOn || HsoSpeed.on()) {
             specialCast(me, target, now);
         } else {
             castNext(me, now);
@@ -148,6 +168,31 @@ public final class HsoCombat {
         } catch (Throwable t) {
             // ignore
         }
+    }
+
+    /**
+     * Chase ngan: neu muc tieu xa hon CHASE_STOP va khong dang di theo lo trinh
+     * (GoMap/Goback), tu buoc toi de vao tam danh (damage moi an).
+     * Tra ve true neu dang di toi (nen bo qua danh trong tick nay).
+     */
+    private static boolean chaseShort(cm me, bj target, long now) {
+        try {
+            if (target == null || me.dl != null) {
+                return false;
+            }
+            if (HsoAutoFarm.isNavigating()) {
+                return false;
+            }
+            int d = HsoAdapter.dist(me.bg, me.bh, target.bg, target.bh);
+            if (d > CHASE_STOP && now - lastShortChase > 400L) {
+                lastShortChase = now;
+                ADAPTER.moveTo(target.bg, target.bh);
+                return true;
+            }
+        } catch (Throwable t) {
+            // ignore
+        }
+        return false;
     }
 
     /** Quai (cQ==1) hop le de danh. */
@@ -353,6 +398,10 @@ public final class HsoCombat {
             if (f == null || f.c != fx.f) {
                 continue;
             }
+            gc sk = ga.e(f.a);
+            if (sk == null || (sk.e != 0 && sk.e != 1)) {
+                continue;   // bo qua buff / ho tro
+            }
             int oldTab = cm.d;
             cm.d = tab;
             try {
@@ -378,7 +427,18 @@ public final class HsoCombat {
      * Chon o ke tiep co skill (bo qua o trong / binh mau) roi dung.
      */
     private static void specialCast(cm me, bj target, long now) {
-        for (int tries = 0; tries < 30; ++tries) {
+        // Neu da chon 1 chieu co dinh -> dung dung no (khi da het hoi chieu).
+        if (pickTab >= 0 && pickSlot >= 0) {
+            fx picked = skillAt(pickTab, pickSlot);
+            if (picked != null && isReady(picked.a)) {
+                slot = pickTab;
+                tab = pickSlot;
+                castSkill(me, target, picked, now);
+                return;
+            }
+        }
+        // Nguoc lai: XOAY qua TAT CA skill danh (bo buff/ho tro), chi dung khi HET HOI CHIEU.
+        for (int tries = 0; tries < 18; ++tries) {
             ++slot;
             if (slot >= 6) {
                 slot = 0;
@@ -387,32 +447,181 @@ public final class HsoCombat {
                     tab = 0;
                 }
             }
-            fx[] bar = cm.z[tab];
-            if (bar == null || slot >= bar.length) {
+            fx f = skillAt(tab, slot);
+            if (f == null || !isReady(f.a)) {
                 continue;
             }
-            fx f = bar[slot];
-            if (f == null || f.c != fx.f) {
-                continue;
-            }
-            int oldTab = cm.d;
-            cm.d = tab;
-            try {
-                me.a(slot, true);
-            } catch (Throwable t) {
-                HsoLog.e("combat special cast: " + t);
-            } finally {
-                cm.d = oldTab;
-            }
-            if (now - lastLog > 2000L) {
-                lastLog = now;
-                HsoLog.i("combat special: slot=" + slot + " tab=" + tab + " target="
-                        + (target == null ? "-" : ("" + target.cP))
-                        + " cQ=" + (target == null ? "-" : ("" + target.cQ))
-                        + (attackPlayers ? " PK" : "")
-                        + " screen=" + (er.b == null ? "-" : er.b.getClass().getName()));
-            }
+            castSkill(me, target, f, now);
             return;
+        }
+    }
+
+    /** Chieu da het hoi chieu chua (cm.u[skillId].c <= 0). */
+    private static boolean isReady(int skillId) {
+        if (cm.u == null || skillId < 0 || skillId >= cm.u.length) {
+            return true;
+        }
+        aq q = cm.u[skillId];
+        return q == null || q.c <= 0;
+    }
+
+    /** Dung 1 chieu (theo mode toc do) + log. */
+    private static void castSkill(cm me, bj target, fx f, long now) {
+        int oldTab = cm.d;
+        cm.d = tab;
+        try {
+            if (HsoSpeed.mode == HsoSpeed.DIRECT) {
+                directCast(me, target, f, now);
+            } else {
+                if (HsoSpeed.mode == HsoSpeed.EFFECT) {
+                    HsoSpeed.prepare(me, f.a);
+                }
+                me.a(slot, true);
+            }
+        } catch (Throwable t) {
+            HsoLog.e("combat special cast: " + t);
+        } finally {
+            cm.d = oldTab;
+        }
+        if (now - lastLog > 2000L) {
+            lastLog = now;
+            HsoLog.i("combat special: slot=" + slot + " tab=" + tab + " target="
+                    + (target == null ? "-" : ("" + target.cP))
+                    + " cQ=" + (target == null ? "-" : ("" + target.cQ))
+                    + " hp=" + (target == null ? "-" : ("" + target.bD))
+                    + " skill=" + (ga.e(f.a) == null ? "?" : ga.e(f.a).c)
+                    + (attackPlayers ? " PK" : "")
+                    + " speed=" + HsoSpeed.mode
+                    + " screen=" + (er.b == null ? "-" : er.b.getClass().getName()));
+        }
+    }
+
+    /** O ky nang tai (tab,slot) neu la skill DANH (gc.e == 0/1), bo qua buff/ho tro. */
+    private static fx skillAt(int tabIdx, int slotIdx) {
+        if (tabIdx < 0 || tabIdx >= 3 || slotIdx < 0 || slotIdx >= 6) {
+            return null;
+        }
+        fx[] bar = cm.z[tabIdx];
+        if (bar == null || slotIdx >= bar.length) {
+            return null;
+        }
+        fx f = bar[slotIdx];
+        if (f == null || f.c != fx.f) {
+            return null;
+        }
+        gc sk = ga.e(f.a);
+        if (sk == null || (sk.e != 0 && sk.e != 1)) {
+            return null;
+        }
+        return f;
+    }
+
+    /** Tim o skill DANH dau tien; uu tien skill that (gc.e==1) truoc danh thuong/melee (e==0). */
+    private static fx findAttackSkill() {
+        for (int want = 1; want >= 0; --want) {
+            for (int t = 0; t < 3; ++t) {
+                fx[] bar = cm.z[t];
+                if (bar == null) {
+                    continue;
+                }
+                for (int s = 0; s < bar.length && s < 6; ++s) {
+                    fx f = skillAt(t, s);
+                    if (f == null) {
+                        continue;
+                    }
+                    gc sk = ga.e(f.a);
+                    if (sk != null && sk.e == want) {
+                        slot = s;
+                        tab = t;
+                        return f;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    /** Ten chieu dang chon (null = tu dong). */
+    public static String selectedSkillName() {
+        if (pickTab < 0 || pickSlot < 0) {
+            return null;
+        }
+        return skillName(pickTab, pickSlot);
+    }
+
+    private static String skillName(int tabIdx, int slotIdx) {
+        fx f = skillAt(tabIdx, slotIdx);
+        if (f == null) {
+            return "?";
+        }
+        gc g = ga.e(f.a);
+        return g == null ? "?" : g.c;
+    }
+
+    /** Doi chieu dang chon: tu dong -> skill danh 1 -> 2 -> ... -> tu dong. */
+    public static void cycleSkill() {
+        int[] ts = new int[18];
+        int[] ss = new int[18];
+        int n = 0;
+        for (int t = 0; t < 3; ++t) {
+            fx[] bar = cm.z[t];
+            if (bar == null) {
+                continue;
+            }
+            for (int s = 0; s < bar.length && s < 6; ++s) {
+                if (skillAt(t, s) != null && n < 18) {
+                    ts[n] = t;
+                    ss[n] = s;
+                    ++n;
+                }
+            }
+        }
+        if (n == 0) {
+            pickTab = -1;
+            pickSlot = -1;
+            HsoLog.i("chon chieu: khong co skill danh");
+            return;
+        }
+        int cur = -1;
+        for (int i = 0; i < n; ++i) {
+            if (ts[i] == pickTab && ss[i] == pickSlot) {
+                cur = i;
+                break;
+            }
+        }
+        int next = cur + 1;
+        if (next >= n) {
+            pickTab = -1;
+            pickSlot = -1;
+            HsoLog.i("chon chieu: tu dong");
+            return;
+        }
+        pickTab = ts[next];
+        pickSlot = ss[next];
+        HsoLog.i("chon chieu: tab=" + pickTab + " slot=" + pickSlot
+                + " \"" + skillName(pickTab, pickSlot) + "\"");
+    }
+
+    /**
+     * Ban thang packet len server (khong qua animation -> khong hieu ung):
+     *   - nguoi choi (cQ==0): cmd 6  (gr.b)
+     *   - quai / mo (cQ!=0): cmd 9  (gr.a)
+     */
+    private static void directCast(cm me, bj target, fx f, long now) {
+        try {
+            t targets = me.a(f.a, target);
+            if (targets == null || targets.a() <= 0) {
+                targets = new t("mod target");
+                targets.a(new cd((short)target.cP, (byte)target.cQ));
+            }
+            if (target.cQ == 0) {
+                gr.a().b(targets, (byte)f.a);
+            } else {
+                gr.a().a(targets, (byte)f.a);
+            }
+            HsoSpeed.applyCooldown(f.a);
+        } catch (Throwable t) {
+            HsoLog.e("combat direct cast: " + t);
         }
     }
 }

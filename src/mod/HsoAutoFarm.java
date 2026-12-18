@@ -127,6 +127,8 @@ public final class HsoAutoFarm {
         zoneBoardY = -1;
         gobackActive = manualOn && spot != null;
         HsoCombat.reset();
+        HsoSpeed.restore();
+        HsoSpeed.resetCaches();
         HsoMecung.reset();
         HsoLog.i("AUTO LOGIN: reset state mod (khu=" + (spot != null ? spot.channel : -1) + "), se tiep tuc sau khi vao game");
     }
@@ -445,6 +447,31 @@ public final class HsoAutoFarm {
                         } catch (Throwable t) {
                             // ignore
                         }
+                    } else if (nm.equals("hso_speed1.txt")) {
+                        HsoSpeed.mode = HsoSpeed.EFFECT;
+                        HsoLog.i("TEST: marker hso_speed1.txt -> speed=EFFECT (giu hieu ung)");
+                        try {
+                            files[i].delete();
+                        } catch (Throwable t) {
+                            // ignore
+                        }
+                    } else if (nm.equals("hso_speed2.txt")) {
+                        HsoSpeed.mode = HsoSpeed.DIRECT;
+                        HsoLog.i("TEST: marker hso_speed2.txt -> speed=DIRECT (ban thang)");
+                        try {
+                            files[i].delete();
+                        } catch (Throwable t) {
+                            // ignore
+                        }
+                    } else if (nm.equals("hso_pet.txt")) {
+                        HsoAutoFarm.petFeedOn = true;
+                        HsoAutoFarm.petFeedColor = 4;
+                        HsoLog.i("TEST: marker hso_pet.txt -> auto pet ON (mau cam = tat ca)");
+                        try {
+                            files[i].delete();
+                        } catch (Throwable t) {
+                            // ignore
+                        }
                     } else if (nm.equals("hso_openbag.txt") && s.mapId > 0) {
                         try {
                             er.F = new cu();
@@ -580,7 +607,7 @@ public final class HsoAutoFarm {
                 return;
             }
             // Tan cong dac biet / Auto chiem mo la tien ich mac dinh, chay doc lap voi Goback.
-            if (HsoCombat.specialOn || HsoCombat.autoMine) {
+            if (HsoCombat.specialOn || HsoCombat.autoMine || HsoSpeed.on()) {
                 HsoCombat.tick(hsoState, l2);
             }
             if (deadSince != 0L) {
@@ -678,7 +705,7 @@ public final class HsoAutoFarm {
                     // Auto NV (bang/thuong): dam bao Auto game bat de danh quai/nhat ngoc.
                     ADAPTER.enableGameAuto();
                 }
-                if (!HsoCombat.specialOn && !HsoCombat.autoMine) {
+                if (!HsoCombat.specialOn && !HsoCombat.autoMine && !HsoSpeed.on()) {
                     HsoCombat.tick(hsoState, l2);
                 }
             }
@@ -1120,6 +1147,11 @@ public final class HsoAutoFarm {
     /** Cho HsoQuest: dung di chuyen. */
     static void stopMove() {
         ADAPTER.stopMoving();
+    }
+
+    /** Cho HsoCombat: co dang di chuyen theo lo trinh (GoMap/Goback) khong. */
+    public static boolean isNavigating() {
+        return goMapTarget >= 0 || gobackActive;
     }
 
     private static void doGoTo(HsoState hsoState, long l2, int targetMap) {

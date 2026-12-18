@@ -26,6 +26,13 @@ public final class HsoFeed {
     private static long lastLog;
     private static int lastItemId = -1;
     private static long lastItemAt;
+    /** Vat pham vua cho an (V) de kiem tra server co tieu thu khong. */
+    private static int fedV = -1;
+    private static long fedAt;
+    /** So lan lien tiep server khong an (pet no / do khong hop le). */
+    private static int failCount;
+    private static long pauseUntil;
+    private static long lastPauseLog;
 
     private HsoFeed() {
     }
@@ -33,6 +40,22 @@ public final class HsoFeed {
     public static void tick(long now) {
         if (!HsoAutoFarm.petFeedOn) {
             return;
+        }
+        if (now < pauseUntil) {
+            if (now - lastPauseLog > 15000L) {
+                lastPauseLog = now;
+                HsoLog.i("pet an: tam dung " + ((pauseUntil - now) / 1000L)
+                        + "s (pet no / khong an duoc)");
+            }
+            return;
+        }
+        // Dang co hop thoai thong bao -> KHONG cho an: cho an khi hop thoai mo
+        // se lam mo lien tuc hop thoai va khoa nut bam.
+        if (er.x != null) {
+            return;
+        }
+        if (checkFed(now)) {
+            return; // dang cho server xac nhan mon vua cho an
         }
         cm me = cy.g;
         if (me == null || me.db == 4 || me.bD <= 0) {
@@ -63,6 +86,17 @@ public final class HsoFeed {
                 HsoLog.i("pet an: chua tim thay pet (u=9) trong ak/ah/ai");
             }
             return;
+        }
+        // Do no cua pet: cj.aH (hien tai) / cj.aI (toi da). No roi thi khong cho an.
+        if (pet instanceof cj) {
+            cj p = (cj)pet;
+            if (p.aI > 0 && p.aH >= p.aI) {
+                if (now - lastLog > 10000L) {
+                    lastLog = now;
+                    HsoLog.i("pet an: pet da NO (" + p.aH + "/" + p.aI + ") - cho tieu bot");
+                }
+                return;
+            }
         }
 
         t inv = ax.ai;
@@ -114,6 +148,8 @@ public final class HsoFeed {
                 continue;
             }
             feed(pet, src, item, now, color);
+            fedV = item.V;
+            fedAt = now;
             return;
         }
         if (now - lastLog > 8000L) {
@@ -136,6 +172,53 @@ public final class HsoFeed {
             HsoLog.i("pet an: khong co trang bi phu hop (muc " + state + ") pet=" + pet.V
                     + " src=" + src + " items=" + dbg.toString());
         }
+    }
+
+    /**
+     * Theo doi mon vua cho an: server tieu thu (bien mat khoi hanh trang) thi OK;
+     * con nguyen sau 3s => pet khong an duoc. 3 lan lien tiep => tam dung 5 phut.
+     * Tra ve true neu dang cho xac nhan (chua nen cho an mon khac).
+     */
+    private static boolean checkFed(long now) {
+        if (fedV < 0) {
+            return false;
+        }
+        long dt = now - fedAt;
+        boolean still = itemStillThere(fedV);
+        if (!still) {
+            // Server da tieu thu -> OK.
+            fedV = -1;
+            failCount = 0;
+            return false;
+        }
+        if (dt < 3000L) {
+            return true; // cho server cap nhat hanh trang
+        }
+        // Van con mon -> khong an duoc.
+        fedV = -1;
+        ++failCount;
+        if (failCount >= 3) {
+            failCount = 0;
+            pauseUntil = now + 300000L;
+            lastPauseLog = 0L;
+            HsoLog.i("pet an: server khong an sau 3 lan (pet no / do khong hop le)"
+                    + " -> tam dung 300s");
+        }
+        return false;
+    }
+
+    private static boolean itemStillThere(int V) {
+        t inv = ax.ai;
+        if (inv == null) {
+            return false;
+        }
+        for (int i = 0; i < inv.a(); ++i) {
+            Object o = inv.a(i);
+            if (o instanceof ax && ((ax)o).V == V) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Mau hien thi: trang bi dung U; rieng vat lieu u==7 lay mau tu template. */
@@ -199,9 +282,13 @@ public final class HsoFeed {
             lastItemId = item.V;
             lastItemAt = now;
             lastFeedAt = now;
+            String no = "";
+            if (pet instanceof cj) {
+                no = " no=" + ((cj)pet).aH + "/" + ((cj)pet).aI;
+            }
             HsoLog.i("pet an: cho an \"" + item.g + "\" V=" + item.V
                     + " mau=" + color + " (+" + item.p + ")"
-                    + " pet=" + pet.V + " src=" + src);
+                    + " pet=" + pet.V + no + " src=" + src);
         } catch (Throwable t) {
             HsoLog.e("pet an: " + t);
         }
